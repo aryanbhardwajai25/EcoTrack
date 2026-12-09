@@ -16,8 +16,8 @@
       <a href="{{ url_for('web.index') }}">Activity Log</a>
       <a href="{{ url_for('web.log_activity') }}">Log Activity</a>
       <a href="{{ url_for('web.profiles') }}">Profiles</a>
-      <span class="nav-soon">Dashboard (Soon)</span>
-      <span class="nav-soon">What-If Simulator (Soon)</span>
+      <a href="{{ url_for('web.dashboard') }}">Dashboard</a>
+      <a href="{{ url_for('web.simulator') }}">What-If Simulator</a>
     </nav>
     <div class="profile-pill">
       {% if active_user %}

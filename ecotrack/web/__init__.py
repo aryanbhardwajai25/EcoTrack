@@ -5,7 +5,9 @@ from flask import Flask, session
 from ..repositories.activity_repository import ActivityRepository
 from ..repositories.database import DatabaseManager
 from ..repositories.user_repository import UserRepository
+from ..services.analytics_service import AnalyticsService
 from ..services.emission_service import EmissionService
+from ..services.simulator_service import SimulatorService
 from ..utils.factor_loader import EmissionFactors
 
 
@@ -24,6 +26,10 @@ def create_app(
     app.extensions["emission_factors"] = EmissionFactors(factors_path)
     app.extensions["emission_service"] = EmissionService(
         app.extensions["emission_factors"]
+    )
+    app.extensions["analytics_service"] = AnalyticsService()
+    app.extensions["simulator_service"] = SimulatorService(
+        app.extensions["emission_service"]
     )
 
     @app.context_processor

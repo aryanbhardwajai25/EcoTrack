@@ -7,6 +7,7 @@ from ..models.food import FoodActivity
 from ..models.transport import TransportActivity
 from ..models.user import User
 from ..models.waste import WasteActivity
+from ..services.simulator_service import Scenario
 from ..utils.exceptions import EcoTrackError
 
 web_routes = Blueprint("web", __name__)
@@ -182,3 +183,77 @@ def delete_activity(activity_id: int):
     else:
         flash("Activity not found.", "error")
     return redirect("/")
+
+
+@web_routes.route("/dashboard", methods=["GET"])
+def dashboard():
+    """Render period-filtered analytics for the active profile."""
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile before viewing analytics.", "error")
+        return redirect("/profiles")
+
+    extensions = _extensions()
+    period = request.args.get("period", "weekly").strip().lower()
+    try:
+        records = extensions["activity_repository"].get_by_user(active_user.user_id)
+        summary = extensions["analytics_service"].build_dashboard_summary(records, period)
+    except EcoTrackError as exc:
+        flash(str(exc), "error")
+        period = "weekly"
+        summary = extensions["analytics_service"].build_dashboard_summary(records, period)
+
+    return render_template("dashboard.html", summary=summary, period=period)
+
+
+@web_routes.route("/simulator", methods=["GET", "POST"])
+def simulator():
+    """Run presets or custom what-if scenarios on an isolated copy."""
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile before opening the simulator.", "error")
+        return redirect("/profiles")
+
+    extensions = _extensions()
+    simulator_service = extensions["simulator_service"]
+    factors = extensions["emission_factors"]
+    activity_log = extensions["activity_repository"].get_user_activity_log(active_user.user_id)
+    presets = simulator_service.get_preset_scenarios()
+    factor_options = {
+        category: factors.get_category_items(category)
+        for category in ("transport", "electricity", "food", "waste")
+    }
+
+    result = None
+    if request.method == "POST":
+        try:
+            if request.form.get("preset_index"):
+                preset_index = int(request.form["preset_index"])
+                if preset_index < 0 or preset_index >= len(presets):
+                    raise EcoTrackError("Please select a valid preset scenario.")
+                scenario = presets[preset_index]
+            else:
+                category = request.form.get("category", "").strip().lower()
+                action_type = request.form.get("action_type", "").strip().lower()
+                reduction_text = request.form.get("reduction_percent", "0")
+                scenario = Scenario(
+                    name=request.form.get("name", "Custom scenario").strip() or "Custom scenario",
+                    category=category,
+                    action_type=action_type,
+                    from_item=request.form.get("from_item") or None,
+                    to_item=request.form.get("to_item") or None,
+                    reduction_percent=float(reduction_text),
+                )
+            result = simulator_service.simulate(activity_log, scenario)
+        except (ValueError, EcoTrackError) as exc:
+            flash(str(exc), "error")
+    else:
+        if presets:
+            result = simulator_service.simulate(activity_log, presets[0])
+
+    return render_template(
+        "simulator.html",
+        result=result,
+        presets=presets,
+        factor_options=factor_options,
+    )

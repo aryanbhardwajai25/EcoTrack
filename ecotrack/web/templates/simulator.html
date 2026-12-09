@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}What-If Simulator · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Lifestyle scenario</p>
+    <h1>What-If Simulator</h1>
+  </div>
+</section>
+
+<div class="simulation-banner">
+  <strong>Simulation Mode</strong>
+  <span>— Your saved activity log and database are never modified.</span>
+</div>
+
+<section class="simulator-layout">
+  <article class="panel scenario-card">
+    <h2>Quick Student Presets</h2>
+    <form method="post" action="{{ url_for('web.simulator') }}">
+      <label>
+        Preset scenario
+        <select name="preset_index">
+          {% for preset in presets %}
+            <option value="{{ loop.index0 }}">{{ preset.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="button primary" type="submit">Run Preset</button>
+    </form>
+  </article>
+
+  <article class="panel scenario-card">
+    <h2>Custom What-If Scenario</h2>
+    <form method="post" action="{{ url_for('web.simulator') }}">
+      <div class="custom-grid">
+        <label>Scenario name<input type="text" name="name" value="Custom scenario"></label>
+        <label>Category
+          <select id="custom-category" name="category">
+            <option value="transport">Transport</option>
+            <option value="electricity">Electricity</option>
+            <option value="food">Food</option>
+            <option value="waste">Waste</option>
+          </select>
+        </label>
+        <label>Action
+          <select id="custom-action" name="action_type">
+            <option value="replace_item">Replace item</option>
+            <option value="percent_reduction">Percent reduction</option>
+          </select>
+        </label>
+        <label id="from-item-field">From item
+          <input type="text" name="from_item" placeholder="Optional: car, mutton">
+        </label>
+        <label id="to-item-field">To item
+          <input type="text" name="to_item" placeholder="bus, rice_meal, cycling">
+        </label>
+        <label id="reduction-field">Reduction %
+          <input type="number" name="reduction_percent" value="20" min="0" max="100" step="0.1">
+        </label>
+      </div>
+      <button class="button secondary" type="submit">Run Custom Scenario</button>
+    </form>
+  </article>
+</section>
+
+{% if result %}
+<section class="comparison-grid">
+  <article class="comparison-card">
+    <span>Estimated Baseline CO2e (kg)</span>
+    <strong>{{ "%.4f"|format(result.baseline_co2e_kg) }}</strong>
+  </article>
+  <article class="comparison-card">
+    <span>Simulated CO2e (kg)</span>
+    <strong>{{ "%.4f"|format(result.simulated_co2e_kg) }}</strong>
+  </article>
+  <article class="comparison-card savings">
+    <span>Potential Savings (kg &amp; %)</span>
+    <strong>{{ "%.4f"|format(result.potential_savings_kg) }} kg</strong>
+    <small>{{ "%.2f"|format(result.savings_percent) }}%</small>
+  </article>
+</section>
+
+<section class="panel chart-card comparison-chart">
+  <h2>Baseline vs. Simulated by Category</h2>
+  <canvas id="comparisonChart"></canvas>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const baseline = {{ result.baseline_by_category | tojson }};
+  const simulated = {{ result.simulated_by_category | tojson }};
+  const categories = Array.from(new Set([...Object.keys(baseline), ...Object.keys(simulated)]));
+
+  new Chart(document.getElementById('comparisonChart'), {
+    type: 'bar',
+    data: {
+      labels: categories.map(label => label.replace('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())),
+      datasets: [
+        { label: 'Baseline', data: categories.map(category => baseline[category] || 0), backgroundColor: '#d0bfa8', borderRadius: 4 },
+        { label: 'Simulated', data: categories.map(category => simulated[category] || 0), backgroundColor: '#1f4d36', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  const action = document.getElementById('custom-action');
+  function updateActionFields() {
+    const replacement = action.value === 'replace_item';
+    document.getElementById('from-item-field').style.display = replacement ? 'flex' : 'none';
+    document.getElementById('to-item-field').style.display = replacement ? 'flex' : 'none';
+    document.getElementById('reduction-field').style.display = replacement ? 'none' : 'flex';
+  }
+  action.addEventListener('change', updateActionFields);
+  updateActionFields();
+</script>
+{% else %}
+<section class="panel empty-panel">
+  <h2>No comparison available</h2>
+  <p>Choose a preset or custom scenario to estimate an outcome.</p>
+</section>
+{% endif %}
+{% endblock %}

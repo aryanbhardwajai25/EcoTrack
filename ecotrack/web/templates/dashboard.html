@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Analytics</p>
+    <h1>Dashboard</h1>
+  </div>
+</section>
+
+<nav class="period-tabs" aria-label="Dashboard period">
+  <a class="{% if period == 'daily' %}active{% endif %}" href="{{ url_for('web.dashboard', period='daily') }}">Daily</a>
+  <a class="{% if period == 'weekly' %}active{% endif %}" href="{{ url_for('web.dashboard', period='weekly') }}">Weekly</a>
+  <a class="{% if period == 'monthly' %}active{% endif %}" href="{{ url_for('web.dashboard', period='monthly') }}">Monthly</a>
+  <a class="{% if period == 'all' %}active{% endif %}" href="{{ url_for('web.dashboard', period='all') }}">All Time</a>
+</nav>
+
+<section class="kpi-grid">
+  <article class="kpi-card">
+    <span>Total Estimated CO2e</span>
+    <strong>{{ "%.4f"|format(summary.total_co2e_kg) }}</strong>
+    <small>kg CO2e</small>
+  </article>
+  <article class="kpi-card">
+    <span>Daily Average</span>
+    <strong>{{ "%.4f"|format(summary.daily_average_kg) }}</strong>
+    <small>kg CO2e / day</small>
+  </article>
+  <article class="kpi-card">
+    <span>Activities Logged</span>
+    <strong>{{ summary.activity_count }}</strong>
+    <small>entries</small>
+  </article>
+  <article class="kpi-card">
+    <span>Top Category</span>
+    <strong class="kpi-text">{{ summary.top_category|replace('_', ' ')|title }}</strong>
+  </article>
+</section>
+
+<section class="chart-grid">
+  <article class="panel chart-card">
+    <h2>Category Breakdown</h2>
+    {% if summary.category_breakdown %}
+      <canvas id="categoryChart"></canvas>
+    {% else %}
+      <div class="empty-chart">No category data for this period.</div>
+    {% endif %}
+  </article>
+  <article class="panel chart-card">
+    <h2>Daily Trend</h2>
+    {% if summary.daily_trend %}
+      <canvas id="trendChart"></canvas>
+    {% else %}
+      <div class="empty-chart">No trend data for this period.</div>
+    {% endif %}
+  </article>
+</section>
+
+<section class="panel table-panel contributors-panel">
+  <h2>Top Contributors</h2>
+  {% if summary.top_contributors %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Rank</th><th>Category</th><th>Activity Type</th><th>Logs</th><th>Estimated CO2e (kg)</th><th>Share %</th></tr>
+        </thead>
+        <tbody>
+          {% for item in summary.top_contributors %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ item.category|replace('_', ' ')|title }}</td>
+              <td>{{ item.activity_type|replace('_', ' ')|title }}</td>
+              <td>{{ item.count }}</td>
+              <td>{{ "%.4f"|format(item.total_co2e_kg) }}</td>
+              <td>{{ "%.2f"|format(item.share_percent) }}%</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-panel"><p>No contributors in this period.</p></div>
+  {% endif %}
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const breakdown = {{ summary.category_breakdown | tojson }};
+  const trend = {{ summary.daily_trend | tojson }};
+
+  if (Object.keys(breakdown).length) {
+    new Chart(document.getElementById('categoryChart'), {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(breakdown).map(label => label.replace('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())),
+        datasets: [{ data: Object.values(breakdown), backgroundColor: ['#1f4d36', '#b7893b', '#79a082', '#d0bfa8'] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+    });
+  }
+
+  if (trend.length) {
+    new Chart(document.getElementById('trendChart'), {
+      type: 'bar',
+      data: {
+        labels: trend.map(item => item.date),
+        datasets: [{ label: 'CO2e (kg)', data: trend.map(item => item.co2e_kg), backgroundColor: '#1f4d36', borderRadius: 4 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
+</script>
+{% endblock %}
