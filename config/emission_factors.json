@@ -1,0 +1,27 @@
+{
+  "version": "0.1-placeholder",
+  "transport": {
+    "bike": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "car": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "bus": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "train": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "walking": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "cycling": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+  },
+  "electricity": {
+    "per_kWh": {"value": 0.0, "unit": "kg CO2e per kWh", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+  },
+  "food": {
+    "rice_meal": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "dairy": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "chicken": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "egg": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "mutton": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+  },
+  "waste": {
+    "plastic": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "paper": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "food_waste": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
+    "e_waste": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+  }
+}
