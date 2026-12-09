@@ -5,6 +5,7 @@ from .transport import TransportActivity
 from .electricity import ElectricityActivity
 from .food import FoodActivity
 from .waste import WasteActivity
+from .user import User, ActivityLog
 
 __all__ = [
     "Activity",
@@ -12,4 +13,6 @@ __all__ = [
     "ElectricityActivity",
     "FoodActivity",
     "WasteActivity",
+    "ActivityLog",
+    "User",
 ]

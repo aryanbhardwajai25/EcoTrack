@@ -18,6 +18,26 @@ class EmissionFactors:
         with self.config_path.open("r", encoding="utf-8") as factor_file:
             self._data: dict[str, Any] = json.load(factor_file)
 
+    @property
+    def version(self) -> str:
+        """Return the loaded factor configuration version."""
+        version = self._data.get("version")
+        if not isinstance(version, str):
+            return "unknown"
+        return version
+
+    def get_factor_metadata(self, category: str, item: str) -> dict[str, Any]:
+        """Return full factor metadata while preserving get_factor behavior."""
+        factor = self.get_factor(category, item)
+        if not isinstance(factor, dict):
+            return {"value": factor}
+        return factor
+
+    def is_verified(self, category: str, item: str) -> bool:
+        """Return whether a factor entry is marked as verified."""
+        metadata = self.get_factor_metadata(category, item)
+        return metadata.get("verified") is True
+
     def get_factor(self, category: str, item: str) -> dict[str, Any]:
         """Return a factor entry or raise FactorNotFoundError when absent."""
         category_data = self._data.get(category)
