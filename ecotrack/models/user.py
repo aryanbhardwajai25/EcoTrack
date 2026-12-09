@@ -92,6 +92,11 @@ class User:
         """Return the optional user identifier."""
         return self._user_id
 
+    @user_id.setter
+    def user_id(self, value: int | None) -> None:
+        """Set the generated or deserialized user identifier."""
+        self._user_id = value
+
     @property
     def name(self) -> str:
         """Return the user's stripped name."""

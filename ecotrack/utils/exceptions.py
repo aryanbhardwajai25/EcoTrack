@@ -11,3 +11,7 @@ class InvalidInputError(EcoTrackError, ValueError):
 
 class FactorNotFoundError(EcoTrackError):
     """Raised when an emission factor cannot be found."""
+
+
+class DatabaseError(EcoTrackError):
+    """Wrap low-level sqlite3 failures in an EcoTrack-specific exception."""
