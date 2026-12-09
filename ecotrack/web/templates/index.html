@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Activity Log · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Estimated footprint</p>
+    <h1>Activity Log</h1>
+  </div>
+  <a class="button primary" href="{{ url_for('web.log_activity') }}">Log Activity</a>
+</section>
+
+<section class="summary-grid">
+  <article class="summary-card">
+    <p>Total estimated CO2e</p>
+    <strong>{{ "%.4f"|format(total_emissions) }}</strong>
+    <span>kg CO2e</span>
+  </article>
+  <article class="summary-card">
+    <p>Logged activities</p>
+    <strong>{{ activity_count }}</strong>
+    <span>entries</span>
+  </article>
+</section>
+
+<section class="panel table-panel">
+  {% if activity_records %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th><th>Category</th><th>Type</th><th>Quantity</th><th>Estimated CO2e (kg)</th><th>Notes</th><th>Delete</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in activity_records %}
+            {% set activity = record.activity %}
+            {% set data = activity.to_dict() %}
+            <tr>
+              <td>{{ activity.activity_date.isoformat() }}</td>
+              <td><span class="category-tag">{{ activity.category|title }}</span></td>
+              <td>
+                {% if activity.category == 'transport' %}{{ data.mode|replace('_', ' ')|title }}
+                {% elif activity.category == 'electricity' %}kWh usage
+                {% elif activity.category == 'food' %}{{ data.food_item|replace('_', ' ')|title }}
+                {% else %}{{ data.waste_type|replace('_', ' ')|title }}{% endif %}
+              </td>
+              <td>
+                {{ "%.2f"|format(activity.quantity) }}
+                {% if activity.category == 'transport' %}km
+                {% elif activity.category == 'electricity' %}kWh
+                {% elif activity.category == 'food' %}serving(s)
+                {% else %}kg{% endif %}
+              </td>
+              <td>{{ "%.4f"|format(record.co2e_kg) }}</td>
+              <td>{{ activity.notes or '—' }}</td>
+              <td>
+                <form method="post" action="{{ url_for('web.delete_activity', activity_id=record.id) }}">
+                  <button class="icon-button" type="submit" title="Delete activity" aria-label="Delete activity">×</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-panel">
+      <h2>No activities logged</h2>
+      <p>Start with one activity to estimate your footprint.</p>
+      <a class="button primary" href="{{ url_for('web.log_activity') }}">Log your first activity</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

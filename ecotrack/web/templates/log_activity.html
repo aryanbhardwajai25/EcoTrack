@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Log Activity · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">New entry</p>
+    <h1>Log Activity</h1>
+  </div>
+</section>
+
+<form class="panel activity-form" method="post" action="{{ url_for('web.log_activity') }}">
+  <div class="form-grid">
+    <label>
+      Category
+      <select id="category" name="category" required>
+        <option value="">Select category</option>
+        <option value="transport">Transport</option>
+        <option value="electricity">Electricity</option>
+        <option value="food">Food</option>
+        <option value="waste">Waste</option>
+      </select>
+    </label>
+
+    <label>
+      Date
+      <input type="date" name="activity_date" value="{{ request.args.get('date', '') or ' ' }}" required>
+    </label>
+
+    <div id="transport-fields" class="category-fields">
+      <label>
+        Transport mode
+        <select name="mode">
+          {% for mode in factor_options.transport %}<option value="{{ mode }}">{{ mode|replace('_', ' ')|title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>
+        Distance (km)
+        <input type="number" name="distance_km" min="0" step="0.01">
+      </label>
+    </div>
+
+    <div id="electricity-fields" class="category-fields">
+      <label>
+        Electricity usage (kWh)
+        <input type="number" name="units_kwh" min="0" step="0.01">
+      </label>
+    </div>
+
+    <div id="food-fields" class="category-fields">
+      <label>
+        Food item
+        <select name="food_item">
+          {% for item in factor_options.food %}<option value="{{ item }}">{{ item|replace('_', ' ')|title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>
+        Servings
+        <input type="number" name="servings" min="0" step="0.01">
+      </label>
+    </div>
+
+    <div id="waste-fields" class="category-fields">
+      <label>
+        Waste type
+        <select name="waste_type">
+          {% for item in factor_options.waste %}<option value="{{ item }}">{{ item|replace('_', ' ')|title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>
+        Weight (kg)
+        <input type="number" name="weight_kg" min="0" step="0.01">
+      </label>
+    </div>
+
+    <label class="notes-field">
+      Notes
+      <textarea name="notes" rows="4" placeholder="Optional details"></textarea>
+    </label>
+  </div>
+
+  <button class="button primary" type="submit">Save Activity</button>
+</form>
+
+<script>
+  const categorySelect = document.getElementById('category');
+  const fieldIds = ['transport-fields', 'electricity-fields', 'food-fields', 'waste-fields'];
+
+  function updateFields() {
+    fieldIds.forEach((id) => {
+      document.getElementById(id).classList.toggle('visible', id === categorySelect.value + '-fields');
+    });
+  }
+
+  categorySelect.addEventListener('change', updateFields);
+  updateFields();
+
+  if (!document.querySelector('[name="activity_date"]').value.trim()) {
+    document.querySelector('[name="activity_date"]').value = new Date().toISOString().slice(0, 10);
+  }
+</script>
+{% endblock %}

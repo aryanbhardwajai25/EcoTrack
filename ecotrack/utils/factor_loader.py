@@ -38,6 +38,13 @@ class EmissionFactors:
         metadata = self.get_factor_metadata(category, item)
         return metadata.get("verified") is True
 
+    def get_category_items(self, category: str) -> list[str]:
+        """Return ordered item names available for a category."""
+        category_data = self._data.get(category)
+        if not isinstance(category_data, dict):
+            return []
+        return list(category_data.keys())
+
     def get_factor(self, category: str, item: str) -> dict[str, Any]:
         """Return a factor entry or raise FactorNotFoundError when absent."""
         category_data = self._data.get(category)

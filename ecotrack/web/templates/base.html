@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}EcoTrack{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('web.index') }}" aria-label="EcoTrack home">
+      <span class="brand-mark">E</span>
+      <span>EcoTrack</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary navigation">
+      <a href="{{ url_for('web.index') }}">Activity Log</a>
+      <a href="{{ url_for('web.log_activity') }}">Log Activity</a>
+      <a href="{{ url_for('web.profiles') }}">Profiles</a>
+      <span class="nav-soon">Dashboard (Soon)</span>
+      <span class="nav-soon">What-If Simulator (Soon)</span>
+    </nav>
+    <div class="profile-pill">
+      {% if active_user %}
+        <span class="profile-dot"></span>
+        {{ active_user.name }}
+      {% else %}
+        No active profile
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="page-shell">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    Emissions are estimates based on factor version <strong>{{ factor_version }}</strong>.
+    {% if unverified_placeholders_active %}
+      Unverified placeholder factors are currently active.
+    {% else %}
+      One or more factors may not be verified; review factor metadata before relying on estimates.
+    {% endif %}
+  </footer>
+</body>
+</html>

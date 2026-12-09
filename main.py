@@ -1,5 +1,10 @@
-"""EcoTrack application entry point for future phases."""
+"""EcoTrack Flask application entry point."""
+
+from ecotrack.web import create_app
+
+
+app = create_app()
 
 
 if __name__ == "__main__":
-    print("EcoTrack Phase 1 scaffold")
+    app.run(host="127.0.0.1", port=5000, debug=True)

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Profiles · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Student profiles</p>
+    <h1>Profiles</h1>
+  </div>
+</section>
+
+<div class="profile-layout">
+  <form class="panel create-profile" method="post" action="{{ url_for('web.profiles') }}">
+    <h2>Create profile</h2>
+    <label>
+      Name
+      <input type="text" name="name" required>
+    </label>
+    <label>
+      Hostel or city
+      <input type="text" name="hostel_or_city" required>
+    </label>
+    <button class="button primary" type="submit">Create Profile</button>
+  </form>
+
+  <div class="profile-grid">
+    {% for profile in profiles %}
+      <article class="profile-card {% if active_user and active_user.user_id == profile.user_id %}active{% endif %}">
+        <div>
+          <p class="eyebrow">Student</p>
+          <h2>{{ profile.name }}</h2>
+          <p>{{ profile.hostel_or_city }}</p>
+        </div>
+        <div class="card-actions">
+          <form method="post" action="{{ url_for('web.select_profile', user_id=profile.user_id) }}">
+            <button class="button secondary" type="submit">Switch Active</button>
+          </form>
+          <form method="post" action="{{ url_for('web.delete_profile', user_id=profile.user_id) }}" onsubmit="return confirm('Delete this profile and all its activities?');">
+            <button class="button danger" type="submit">Delete</button>
+          </form>
+        </div>
+      </article>
+    {% else %}
+      <div class="panel empty-panel">
+        <h2>No profiles yet</h2>
+        <p>Create the first profile to start tracking activities.</p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
