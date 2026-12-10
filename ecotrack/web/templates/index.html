@@ -22,6 +22,33 @@
   </article>
 </section>
 
+<section class="panel daily-summary-panel">
+  <div class="daily-summary-heading">
+    <div>
+      <p class="eyebrow">Daily overview</p>
+      <h2>Single-Day Combined Footprint</h2>
+    </div>
+    <form method="get" action="{{ url_for('web.index') }}" class="date-picker-form">
+      <label>
+        Activity date
+        <input type="date" name="date" value="{{ selected_date }}" required>
+      </label>
+      <button class="button secondary" type="submit">View Day</button>
+    </form>
+  </div>
+  <p class="daily-total">
+    <strong>{{ "%.4f"|format(daily_summary.total_co2e_kg) }}</strong> kg CO2e
+    <span>{{ daily_summary.activity_count }} activities</span>
+  </p>
+  <div class="category-breakdown">
+    {% for category in ("food", "transport", "electricity", "waste") %}
+      <span class="category-badge">
+        {{ category|title }}: {{ "%.4f"|format(daily_summary.category_breakdown.get(category, 0)) }} kg
+      </span>
+    {% endfor %}
+  </div>
+</section>
+
 <section class="panel table-panel">
   {% if activity_records %}
     <div class="table-wrap">

@@ -10,92 +10,123 @@
 
 <form class="panel activity-form" method="post" action="{{ url_for('web.log_activity') }}">
   <div class="form-grid">
-    <label>
-      Category
-      <select id="category" name="category" required>
-        <option value="">Select category</option>
-        <option value="transport">Transport</option>
-        <option value="electricity">Electricity</option>
-        <option value="food">Food</option>
-        <option value="waste">Waste</option>
-      </select>
-    </label>
-
-    <label>
-      Date
-      <input type="date" name="activity_date" value="{{ request.args.get('date', '') or ' ' }}" required>
-    </label>
-
-    <div id="transport-fields" class="category-fields">
-      <label>
-        Transport mode
-        <select name="mode">
-          {% for mode in factor_options.transport %}<option value="{{ mode }}">{{ mode|replace('_', ' ')|title }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>
-        Distance (km)
-        <input type="number" name="distance_km" min="0" step="0.01">
-      </label>
-    </div>
-
-    <div id="electricity-fields" class="category-fields">
-      <label>
-        Electricity usage (kWh)
-        <input type="number" name="units_kwh" min="0" step="0.01">
-      </label>
-    </div>
-
-    <div id="food-fields" class="category-fields">
-      <label>
-        Food item
-        <select name="food_item">
-          {% for item in factor_options.food %}<option value="{{ item }}">{{ item|replace('_', ' ')|title }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>
-        Servings
-        <input type="number" name="servings" min="0" step="0.01">
-      </label>
-    </div>
-
-    <div id="waste-fields" class="category-fields">
-      <label>
-        Waste type
-        <select name="waste_type">
-          {% for item in factor_options.waste %}<option value="{{ item }}">{{ item|replace('_', ' ')|title }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>
-        Weight (kg)
-        <input type="number" name="weight_kg" min="0" step="0.01">
-      </label>
-    </div>
-
-    <label class="notes-field">
-      Notes
-      <textarea name="notes" rows="4" placeholder="Optional details"></textarea>
+    <label class="activity-date-field">
+      Activity Date
+      <input type="date" name="activity_date" value="{{ selected_activity_date }}" required>
     </label>
   </div>
 
-  <button class="button primary" type="submit">Save Activity</button>
+  <div id="activity-rows">
+    <section class="activity-row">
+      <div class="activity-row-heading"><h2>Activity 1</h2></div>
+      <div class="form-grid">
+        <label>
+          Category
+          <select name="category" class="activity-category" required>
+            <option value="">Select category</option>
+            <option value="transport">Transport</option>
+            <option value="electricity">Electricity</option>
+            <option value="food">Food</option>
+            <option value="waste">Waste</option>
+          </select>
+        </label>
+        <label>
+          Item / Type
+          <select name="item" class="activity-item" required disabled>
+            <option value="">Select category first</option>
+          </select>
+        </label>
+        <label>
+          Quantity <span class="quantity-unit"></span>
+          <input type="number" name="quantity" class="activity-quantity" min="0" step="0.01" required>
+        </label>
+        <label class="notes-field">
+          Notes
+          <textarea name="notes" rows="2" placeholder="Optional details"></textarea>
+        </label>
+        <p class="row-emission">Estimated CO2e: <strong><span class="row-total">0.0000</span> kg</strong></p>
+        <button class="button secondary remove-row" type="button" hidden>Remove</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="batch-actions">
+    <button class="button secondary" id="add-activity" type="button">+ Add Another Meal / Activity</button>
+  </div>
+  <div class="batch-total" aria-live="polite">
+    Combined Batch Total (kg CO2e): <strong><span id="combined-total">0.0000</span> kg</strong>
+  </div>
+  <button class="button primary" type="submit">Save All Activities</button>
 </form>
 
 <script>
-  const categorySelect = document.getElementById('category');
-  const fieldIds = ['transport-fields', 'electricity-fields', 'food-fields', 'waste-fields'];
+  const factorMetadata = {{ factor_metadata|tojson }};
+  const activityRows = document.getElementById('activity-rows');
+  const categories = ['transport', 'electricity', 'food', 'waste'];
 
-  function updateFields() {
-    fieldIds.forEach((id) => {
-      document.getElementById(id).classList.toggle('visible', id === categorySelect.value + '-fields');
+  function updateRow(row) {
+    const category = row.querySelector('.activity-category').value;
+    const itemSelect = row.querySelector('.activity-item');
+    const selectedItem = itemSelect.value;
+    const options = factorMetadata[category] || [];
+    itemSelect.replaceChildren();
+    itemSelect.add(new Option(options.length ? 'Select item' : 'No items available', ''));
+    options.forEach((option) => {
+      itemSelect.add(new Option(option.item.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()), option.item));
+    });
+    itemSelect.value = options.some((option) => option.item === selectedItem) ? selectedItem : '';
+    itemSelect.disabled = options.length === 0;
+    row.querySelector('.quantity-unit').textContent = category ? `(${options[0]?.quantity_unit || ''})` : '';
+    calculateTotals();
+  }
+
+  function calculateTotals() {
+    let combined = 0;
+    activityRows.querySelectorAll('.activity-row').forEach((row) => {
+      const category = row.querySelector('.activity-category').value;
+      const item = row.querySelector('.activity-item').value;
+      const quantity = Number(row.querySelector('.activity-quantity').value) || 0;
+      const factor = (factorMetadata[category] || []).find((option) => option.item === item);
+      const rowTotal = factor ? quantity * factor.value : 0;
+      row.querySelector('.row-total').textContent = rowTotal.toFixed(4);
+      combined += rowTotal;
+    });
+    document.getElementById('combined-total').textContent = combined.toFixed(4);
+  }
+
+  function updateRowControls() {
+    const rows = [...activityRows.querySelectorAll('.activity-row')];
+    rows.forEach((row, index) => {
+      row.querySelector('h2').textContent = `Activity ${index + 1}`;
+      row.querySelector('.remove-row').hidden = rows.length === 1;
     });
   }
 
-  categorySelect.addEventListener('change', updateFields);
-  updateFields();
-
-  if (!document.querySelector('[name="activity_date"]').value.trim()) {
-    document.querySelector('[name="activity_date"]').value = new Date().toISOString().slice(0, 10);
+  function attachRowListeners(row) {
+    row.querySelector('.activity-category').addEventListener('change', () => updateRow(row));
+    row.querySelector('.activity-item').addEventListener('change', calculateTotals);
+    row.querySelector('.activity-quantity').addEventListener('input', calculateTotals);
+    row.querySelector('.remove-row').addEventListener('click', () => {
+      row.remove();
+      updateRowControls();
+      calculateTotals();
+    });
+    updateRow(row);
   }
+
+  attachRowListeners(activityRows.querySelector('.activity-row'));
+  document.getElementById('add-activity').addEventListener('click', () => {
+    const row = activityRows.querySelector('.activity-row').cloneNode(true);
+    row.querySelector('.activity-category').value = '';
+    row.querySelector('.activity-item').replaceChildren(new Option('Select category first', ''));
+    row.querySelector('.activity-item').disabled = true;
+    row.querySelector('.activity-quantity').value = '';
+    row.querySelector('textarea').value = '';
+    row.querySelector('.quantity-unit').textContent = '';
+    row.querySelector('.row-total').textContent = '0.0000';
+    activityRows.appendChild(row);
+    attachRowListeners(row);
+    updateRowControls();
+  });
 </script>
 {% endblock %}

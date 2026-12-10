@@ -48,6 +48,15 @@ class EmissionFactors:
     def get_factor(self, category: str, item: str) -> dict[str, Any]:
         """Return a factor entry or raise FactorNotFoundError when absent."""
         category_data = self._data.get(category)
-        if not isinstance(category_data, dict) or item not in category_data:
+        if not isinstance(category_data, dict):
             raise FactorNotFoundError(f"Emission factor not found: {category}/{item}")
-        return category_data[item]
+        if item in category_data:
+            return category_data[item]
+        if category == "electricity":
+            matching_item = next(
+                (key for key in category_data if key.casefold() == item.casefold()),
+                None,
+            )
+            if matching_item is not None:
+                return category_data[matching_item]
+        raise FactorNotFoundError(f"Emission factor not found: {category}/{item}")

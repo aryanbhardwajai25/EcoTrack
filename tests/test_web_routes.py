@@ -1,5 +1,7 @@
 """Flask route tests for the EcoTrack web shell."""
 
+from datetime import date
+
 import pytest
 
 from ecotrack.web import create_app
@@ -24,6 +26,21 @@ def test_empty_database_redirects_to_profiles(client) -> None:
     response = client.get("/")
     assert response.status_code == 302
     assert "/profiles" in response.headers["Location"]
+
+
+def test_invalid_summary_date_falls_back_to_today(client) -> None:
+    """Malformed dates warn and use today's date for the daily summary."""
+    client.post(
+        "/profiles",
+        data={"name": "Aryan", "hostel_or_city": "Block C"},
+        follow_redirects=True,
+    )
+
+    response = client.get("/?date=not-a-date")
+
+    assert response.status_code == 200
+    assert b"Invalid date. Showing today's activity summary." in response.data
+    assert f'value="{date.today().isoformat()}"'.encode() in response.data
 
 
 def test_create_profile(client) -> None:
@@ -123,6 +140,86 @@ def test_negative_distance_flashes_error(client) -> None:
 
     assert response.status_code == 200
     assert b"Quantity must be a non-negative number" in response.data
+
+
+def test_batch_logging_saves_three_meals_and_transport(client) -> None:
+    """Multiple food rows and a transport row are stored as one dated batch."""
+    client.post(
+        "/profiles",
+        data={"name": "Aryan", "hostel_or_city": "Block C"},
+        follow_redirects=True,
+    )
+    activity_date = "2026-12-10"
+    response = client.post(
+        "/log",
+        data={
+            "activity_date": activity_date,
+            "category": ["food", "food", "food", "transport"],
+            "item": ["rice_meal", "chicken", "egg", "car"],
+            "quantity": ["1", "1", "2", "10"],
+            "notes": ["Breakfast", "Lunch", "Snack", "Commute"],
+        },
+        follow_redirects=True,
+    )
+
+    records = client.application.extensions["activity_repository"].get_by_user(1)
+    assert response.status_code == 200
+    assert len(records) == 4
+    assert {record["activity"].activity_date.isoformat() for record in records} == {activity_date}
+    assert b"Logged 4 activities for 2026-12-10" in response.data
+    assert b"Combined estimated CO2e: 5.6980 kg." in response.data
+
+
+def test_batch_validation_is_atomic(client) -> None:
+    """A bad later row prevents all earlier rows in that batch being saved."""
+    client.post(
+        "/profiles",
+        data={"name": "Aryan", "hostel_or_city": "Block C"},
+        follow_redirects=True,
+    )
+
+    response = client.post(
+        "/log",
+        data={
+            "activity_date": "2026-12-10",
+            "category": ["food", "transport"],
+            "item": ["rice_meal", "car"],
+            "quantity": ["1", "-1"],
+            "notes": ["Breakfast", "Commute"],
+        },
+        follow_redirects=True,
+    )
+
+    records = client.application.extensions["activity_repository"].get_by_user(1)
+    assert response.status_code == 200
+    assert records == []
+    assert b"Row 2: Quantity must be a non-negative number" in response.data
+
+
+def test_index_shows_combined_selected_day_summary(client) -> None:
+    """A selected day combines food and transport emissions in the summary."""
+    client.post(
+        "/profiles",
+        data={"name": "Aryan", "hostel_or_city": "Block C"},
+        follow_redirects=True,
+    )
+    client.post(
+        "/log",
+        data={
+            "activity_date": "2026-12-10",
+            "category": ["food", "transport"],
+            "item": ["rice_meal", "car"],
+            "quantity": ["2", "10"],
+            "notes": ["Dinner", "Commute"],
+        },
+    )
+
+    response = client.get("/?date=2026-12-10")
+    assert response.status_code == 200
+    assert b"Single-Day Combined Footprint" in response.data
+    assert b"3.9280" in response.data
+    assert b"Food: 2.2200 kg" in response.data
+    assert b"Transport: 1.7080 kg" in response.data
 
 
 def test_delete_activity(client) -> None:

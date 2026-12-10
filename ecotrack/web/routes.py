@@ -1,6 +1,8 @@
 """Thin Flask controllers for EcoTrack profiles and activity logging."""
 
-from flask import Blueprint, flash, redirect, render_template, request, session
+from datetime import date
+
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from ..models.electricity import ElectricityActivity
 from ..models.food import FoodActivity
@@ -45,11 +47,29 @@ def index():
     records = extensions["activity_repository"].get_by_user(active_user.user_id)
     activities = [record["activity"] for record in records]
     total = extensions["emission_service"].calculate_total_emission(activities)
+    requested_date = request.args.get("date")
+    selected_date = date.today()
+    if "date" in request.args:
+        try:
+            parsed_date = date.fromisoformat(requested_date)
+            if parsed_date.isoformat() != requested_date:
+                raise ValueError
+            selected_date = parsed_date
+        except ValueError:
+            flash("Invalid date. Showing today's activity summary.", "warning")
+
+    daily_summary = extensions["analytics_service"].build_dashboard_summary(
+        records,
+        period="daily",
+        reference_date=selected_date,
+    )
     return render_template(
         "index.html",
         activity_records=records,
         activity_count=len(records),
         total_emissions=total,
+        selected_date=selected_date.isoformat(),
+        daily_summary=daily_summary,
     )
 
 
@@ -110,67 +130,126 @@ def log_activity():
         return redirect("/profiles")
 
     factors = extensions["emission_factors"]
-    factor_options = {
-        "transport": factors.get_category_items("transport"),
-        "food": factors.get_category_items("food"),
-        "waste": factors.get_category_items("waste"),
+    units = {
+        "transport": "km",
+        "electricity": "kWh",
+        "food": "serving",
+        "waste": "kg",
     }
+    factor_metadata = {}
+    for category, unit in units.items():
+        factor_metadata[category] = [
+            {
+                "item": item,
+                "unit": factors.get_factor_metadata(category, item).get("unit", unit),
+                "quantity_unit": unit,
+                "value": float(factors.get_factor_metadata(category, item)["value"]),
+            }
+            for item in factors.get_category_items(category)
+        ]
 
     if request.method == "POST":
-        try:
-            category = request.form.get("category", "").strip().lower()
-            activity_date = request.form.get("activity_date", "")
-            notes = request.form.get("notes", "")
+        categories = request.form.getlist("category")
+        items = request.form.getlist("item")
+        quantities = request.form.getlist("quantity")
+        notes_list = request.form.getlist("notes")
+        activity_date = request.form.get("activity_date", "")
+        activities = []
 
-            if category == "transport":
-                activity = TransportActivity(
-                    activity_date=activity_date,
-                    mode=request.form.get("mode", ""),
-                    distance_km=float(request.form.get("distance_km", "")),
-                    notes=notes,
-                    user_id=active_user.user_id,
-                )
-            elif category == "electricity":
-                activity = ElectricityActivity(
-                    activity_date=activity_date,
-                    units_kwh=float(request.form.get("units_kwh", "")),
-                    notes=notes,
-                    user_id=active_user.user_id,
-                )
-            elif category == "food":
-                activity = FoodActivity(
-                    activity_date=activity_date,
-                    food_item=request.form.get("food_item", ""),
-                    servings=float(request.form.get("servings", "")),
-                    notes=notes,
-                    user_id=active_user.user_id,
-                )
-            elif category == "waste":
-                activity = WasteActivity(
-                    activity_date=activity_date,
-                    waste_type=request.form.get("waste_type", ""),
-                    weight_kg=float(request.form.get("weight_kg", "")),
-                    notes=notes,
-                    user_id=active_user.user_id,
-                )
+        for index, raw_category in enumerate(categories):
+            row_number = index + 1
+            try:
+                category = raw_category.strip().lower()
+                item = items[index] if index < len(items) else ""
+                quantity_text = quantities[index] if index < len(quantities) else ""
+                notes = notes_list[index] if index < len(notes_list) else ""
+
+                # Accept the previous single-entry form while the page uses the
+                # shared category/item/quantity field names.
+                if len(categories) == 1 and not item and not quantity_text:
+                    legacy_fields = {
+                        "transport": ("mode", "distance_km"),
+                        "electricity": ("", "units_kwh"),
+                        "food": ("food_item", "servings"),
+                        "waste": ("waste_type", "weight_kg"),
+                    }
+                    if category in legacy_fields:
+                        legacy_item, legacy_quantity = legacy_fields[category]
+                        item = request.form.get(legacy_item, "") if legacy_item else ""
+                        quantity_text = request.form.get(legacy_quantity, "")
+
+                quantity = float(quantity_text)
+                if category == "transport":
+                    activity = TransportActivity(
+                        activity_date=activity_date,
+                        mode=item,
+                        distance_km=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                elif category == "electricity":
+                    activity = ElectricityActivity(
+                        activity_date=activity_date,
+                        units_kwh=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                elif category == "food":
+                    activity = FoodActivity(
+                        activity_date=activity_date,
+                        food_item=item,
+                        servings=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                elif category == "waste":
+                    activity = WasteActivity(
+                        activity_date=activity_date,
+                        waste_type=item,
+                        weight_kg=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                else:
+                    raise EcoTrackError("Please select a valid activity category.")
+                activities.append(activity)
+            except (ValueError, EcoTrackError) as exc:
+                flash(f"Row {row_number}: {exc}", "error")
+                break
+        else:
+            if not activities:
+                flash("Add at least one activity before saving.", "error")
             else:
-                raise EcoTrackError("Please select a valid activity category.")
-
-            emission_service = extensions["emission_service"]
-            co2e_kg = emission_service.calculate_activity_emission(activity)
-            extensions["activity_repository"].add(
-                activity,
-                co2e_kg,
-                emission_service.factor_version,
-            )
-            flash(f"Activity logged. Estimated CO2e: {co2e_kg:.4f} kg.", "success")
-            return redirect("/")
-        except (ValueError, EcoTrackError) as exc:
-            flash(str(exc), "error")
+                emission_service = extensions["emission_service"]
+                emissions = []
+                for index, activity in enumerate(activities):
+                    try:
+                        emissions.append(
+                            emission_service.calculate_activity_emission(activity)
+                        )
+                    except (ValueError, EcoTrackError) as exc:
+                        flash(f"Row {index + 1}: {exc}", "error")
+                        break
+                else:
+                    repository = extensions["activity_repository"]
+                    for activity, co2e_kg in zip(activities, emissions):
+                        repository.add(
+                            activity,
+                            co2e_kg,
+                            emission_service.factor_version,
+                        )
+                    combined_emissions = sum(emissions)
+                    flash(
+                        f"Logged {len(activities)} activities for {activity_date}. "
+                        f"Combined estimated CO2e: {combined_emissions:.4f} kg.",
+                        "success",
+                    )
+                    return redirect(url_for("web.index", date=activity_date))
 
     return render_template(
         "log_activity.html",
-        factor_options=factor_options,
+        factor_metadata=factor_metadata,
+        selected_activity_date=request.args.get("date") or date.today().isoformat(),
     )
 
 

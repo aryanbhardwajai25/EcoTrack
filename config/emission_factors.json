@@ -1,27 +1,107 @@
 {
-  "version": "0.1-placeholder",
+  "version": "1.0-cited",
   "transport": {
-    "bike": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "car": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "bus": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "train": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "walking": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "cycling": {"value": 0.0, "unit": "kg CO2e per km", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+    "bike": {
+      "value": 0.1137,
+      "unit": "kg CO2e/km",
+      "source": "UK DEFRA GHG Conversion Factors (Average Motorbike)",
+      "verified": true
+    },
+    "car": {
+      "value": 0.1708,
+      "unit": "kg CO2e/km",
+      "source": "UK DEFRA GHG Conversion Factors (Average Petrol Car)",
+      "verified": true
+    },
+    "bus": {
+      "value": 0.089,
+      "unit": "kg CO2e/km",
+      "source": "India GHG Program / DEFRA (Local Bus per passenger-km)",
+      "verified": true
+    },
+    "train": {
+      "value": 0.0355,
+      "unit": "kg CO2e/km",
+      "source": "UK DEFRA GHG Conversion Factors (National Rail per passenger-km)",
+      "verified": true
+    },
+    "walking": {
+      "value": 0.0,
+      "unit": "kg CO2e/km",
+      "source": "Direct tailpipe/operational emissions baseline (Zero direct CO2e)",
+      "verified": true
+    },
+    "cycling": {
+      "value": 0.0,
+      "unit": "kg CO2e/km",
+      "source": "Direct tailpipe/operational emissions baseline (Zero direct CO2e)",
+      "verified": true
+    }
   },
   "electricity": {
-    "per_kWh": {"value": 0.0, "unit": "kg CO2e per kWh", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+    "per_kwh": {
+      "value": 0.727,
+      "unit": "kg CO2e/kWh",
+      "source": "Central Electricity Authority (CEA) India CO2 Baseline Database (Weighted Average Grid)",
+      "verified": true
+    }
   },
   "food": {
-    "rice_meal": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "dairy": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "chicken": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "egg": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "mutton": {"value": 0.0, "unit": "kg CO2e per serving", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+    "rice_meal": {
+      "value": 1.11,
+      "unit": "kg CO2e/serving",
+      "source": "Our World in Data / Poore & Nemecek (2018) (~250g cooked rice-based vegetarian meal)",
+      "verified": true
+    },
+    "dairy": {
+      "value": 0.79,
+      "unit": "kg CO2e/serving",
+      "source": "Our World in Data / Poore & Nemecek (2018) (~250ml milk / dairy serving)",
+      "verified": true
+    },
+    "chicken": {
+      "value": 1.82,
+      "unit": "kg CO2e/serving",
+      "source": "Our World in Data / Poore & Nemecek (2018) (~185g poultry serving)",
+      "verified": true
+    },
+    "egg": {
+      "value": 0.53,
+      "unit": "kg CO2e/serving",
+      "source": "Our World in Data / Poore & Nemecek (2018) (~115g / 2-egg serving)",
+      "verified": true
+    },
+    "mutton": {
+      "value": 5.96,
+      "unit": "kg CO2e/serving",
+      "source": "Our World in Data / Poore & Nemecek (2018) (~150g lamb/mutton serving)",
+      "verified": true
+    }
   },
   "waste": {
-    "plastic": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "paper": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "food_waste": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false},
-    "e_waste": {"value": 0.0, "unit": "kg CO2e per kg", "source": "PLACEHOLDER - to be replaced with a cited value", "verified": false}
+    "plastic": {
+      "value": 2.88,
+      "unit": "kg CO2e/kg",
+      "source": "UK DEFRA / IPCC Waste Disposal Factors (Mixed Plastics)",
+      "verified": true
+    },
+    "paper": {
+      "value": 1.04,
+      "unit": "kg CO2e/kg",
+      "source": "UK DEFRA / IPCC Waste Disposal Factors (Paper & Board)",
+      "verified": true
+    },
+    "food_waste": {
+      "value": 0.627,
+      "unit": "kg CO2e/kg",
+      "source": "UK DEFRA / IPCC Organic Food Waste Landfill/Compost Factor",
+      "verified": true
+    },
+    "e_waste": {
+      "value": 0.89,
+      "unit": "kg CO2e/kg",
+      "source": "UK DEFRA Waste Electrical & Electronic Equipment (WEEE)",
+      "verified": true
+    }
   }
 }
