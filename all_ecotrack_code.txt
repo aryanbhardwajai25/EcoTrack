@@ -1,0 +1,3180 @@
+﻿
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\.venv\Lib\site-packages\pip\_internal\cli\main.py ====================
+
+"""Primary application entrypoint."""
+
+from __future__ import annotations
+
+import locale
+import logging
+import os
+import sys
+import warnings
+
+logger = logging.getLogger(__name__)
+
+
+# Do not import and use main() directly! Using it directly is actively
+# discouraged by pip's maintainers. The name, location and behavior of
+# this function is subject to change, so calling it directly is not
+# portable across different pip versions.
+
+# In addition, running pip in-process is unsupported and unsafe. This is
+# elaborated in detail at
+# https://pip.pypa.io/en/stable/user_guide/#using-pip-from-your-program.
+# That document also provides suggestions that should work for nearly
+# all users that are considering importing and using main() directly.
+
+# However, we know that certain users will still want to invoke pip
+# in-process. If you understand and accept the implications of using pip
+# in an unsupported manner, the best approach is to use runpy to avoid
+# depending on the exact location of this entry point.
+
+# The following example shows how to use runpy to invoke pip in that
+# case:
+#
+#     sys.argv = ["pip", your, args, here]
+#     runpy.run_module("pip", run_name="__main__")
+#
+# Note that this will exit the process after running, unlike a direct
+# call to main. As it is not safe to do any processing after calling
+# main, this should not be an issue in practice.
+
+
+def cli(args: list[str] | None = None) -> int:
+    """Run the CLI with imports blocked until process exit after installation."""
+    return _main(args, cli=True)
+
+
+def main(args: list[str] | None = None) -> int:
+    return _main(args, cli=False)
+
+
+def _main(args: list[str] | None, *, cli: bool) -> int:
+    # NOTE: Lazy imports to speed up import of this module,
+    # which is imported from the pip console script. This doesn't
+    # speed up normal pip execution, but might be important in the future
+    # if we use ``multiprocessing`` module,
+    # which imports __main__ for each spawned subprocess.
+    from pip._internal.cli.autocompletion import autocomplete
+    from pip._internal.cli.main_parser import parse_command
+    from pip._internal.commands import create_command
+    from pip._internal.exceptions import PipError
+    from pip._internal.utils import deprecation
+
+    if args is None:
+        args = sys.argv[1:]
+
+    # Suppress the pkg_resources deprecation warning
+    # Note - we use a module of .*pkg_resources to cover
+    # the normal case (pip._vendor.pkg_resources) and the
+    # devendored case (a bare pkg_resources)
+    warnings.filterwarnings(
+        action="ignore", category=DeprecationWarning, module=".*pkg_resources"
+    )
+
+    # Configure our deprecation warnings to be sent through loggers
+    deprecation.install_warning_logger()
+
+    autocomplete()
+
+    try:
+        cmd_name, cmd_args = parse_command(args)
+    except PipError as exc:
+        sys.stderr.write(f"ERROR: {exc}")
+        sys.stderr.write(os.linesep)
+        sys.exit(1)
+
+    # Needed for locale encoding detection to work
+    # in pip._internal.utils.encoding.auto_decode
+    # TODO: Re-evaluate whether this is still needed once pip drops Python 3.10.
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error as e:
+        # setlocale can apparently crash if locale are uninitialized
+        logger.debug("Ignoring error %s when setting locale", e)
+
+    command = create_command(cmd_name, isolated=("--isolated" in cmd_args))
+    command._cli = cli
+
+    return command.main(cmd_args)
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\.venv\Lib\site-packages\pip\_internal\main.py ====================
+
+from __future__ import annotations
+
+
+def main(args: list[str] | None = None) -> int:
+    """This is preserved for old console scripts that may still be referencing
+    it.
+
+    For additional details, see https://github.com/pypa/pip/issues/7498.
+    """
+    from pip._internal.utils.entrypoints import _wrapper
+
+    return _wrapper(args)
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\.venv\Lib\site-packages\_pytest\main.py ====================
+
+"""Core implementation of the testing process: init, session, runtest loop."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Callable
+from collections.abc import Iterable
+from collections.abc import Iterator
+from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
+import dataclasses
+import fnmatch
+import functools
+import importlib
+import importlib.util
+import os
+from pathlib import Path
+import sys
+from typing import final
+from typing import Literal
+from typing import overload
+from typing import TYPE_CHECKING
+import warnings
+
+import pluggy
+
+from _pytest import nodes
+import _pytest._code
+from _pytest.config import Config
+from _pytest.config import directory_arg
+from _pytest.config import ExitCode
+from _pytest.config import hookimpl
+from _pytest.config import PytestPluginManager
+from _pytest.config import UsageError
+from _pytest.config.argparsing import OverrideIniAction
+from _pytest.config.argparsing import Parser
+from _pytest.nodeid import NodeId
+from _pytest.outcomes import exit
+from _pytest.pathlib import absolutepath
+from _pytest.pathlib import bestrelpath
+from _pytest.pathlib import fnmatch_ex
+from _pytest.pathlib import safe_exists
+from _pytest.pathlib import samefile_nofollow
+from _pytest.pathlib import scandir
+from _pytest.reports import CollectReport
+from _pytest.reports import TestReport
+from _pytest.runner import collect_one_node
+from _pytest.runner import SetupState
+from _pytest.warning_types import PytestWarning
+
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
+
+    from _pytest.fixtures import FixtureManager
+
+
+def pytest_addoption(parser: Parser) -> None:
+    group = parser.getgroup("general")
+    group._addoption(  # private to use reserved lower-case short option
+        "-x",
+        "--exitfirst",
+        action="store_const",
+        dest="maxfail",
+        const=1,
+        help="Exit instantly on first error or failed test",
+    )
+    group.addoption(
+        "--maxfail",
+        metavar="num",
+        action="store",
+        type=int,
+        dest="maxfail",
+        default=0,
+        help="Exit after first num failures or errors",
+    )
+    group.addoption(
+        "--strict-config",
+        action=OverrideIniAction,
+        ini_option="strict_config",
+        ini_value="true",
+        help="Enables the strict_config option",
+    )
+    group.addoption(
+        "--strict-markers",
+        action=OverrideIniAction,
+        ini_option="strict_markers",
+        ini_value="true",
+        help="Enables the strict_markers option",
+    )
+    group.addoption(
+        "--strict",
+        action=OverrideIniAction,
+        ini_option="strict",
+        ini_value="true",
+        help="Enables the strict option",
+    )
+    parser.addini(
+        "strict_config",
+        "Any warnings encountered while parsing the `pytest` section of the "
+        "configuration file raise errors",
+        type="bool",
+        # None => fallback to `strict`.
+        default=None,
+    )
+    parser.addini(
+        "strict_markers",
+        "Markers not registered in the `markers` section of the configuration "
+        "file raise errors",
+        type="bool",
+        # None => fallback to `strict`.
+        default=None,
+    )
+    parser.addini(
+        "strict",
+        "Enables all strictness options, currently: "
+        "strict_config, strict_markers, strict_xfail, strict_parametrization_ids",
+        type="bool",
+        default=False,
+    )
+
+    group = parser.getgroup("pytest-warnings")
+    group.addoption(
+        "-W",
+        "--pythonwarnings",
+        action="append",
+        help="Set which warnings to report, see -W option of Python itself",
+    )
+    group.addoption(
+        "--max-warnings",
+        action="store",
+        type=int,
+        default=None,
+        metavar="num",
+        dest="max_warnings",
+        help="Exit with error if all tests pass but the number of warnings exceeds this threshold",
+    )
+    parser.addini(
+        "filterwarnings",
+        type="linelist",
+        help="Each line specifies a pattern for "
+        "warnings.filterwarnings. "
+        "Processed after -W/--pythonwarnings.",
+    )
+    parser.addini(
+        "max_warnings",
+        help="Exit with error if all tests pass but the number of warnings exceeds this threshold",
+        type=int | str,
+        default=None,
+    )
+
+    group = parser.getgroup("collect", "collection")
+    group.addoption(
+        "--collectonly",
+        "--collect-only",
+        "--co",
+        action="store_true",
+        help="Only collect tests, don't execute them",
+    )
+    group.addoption(
+        "--pyargs",
+        action="store_true",
+        help="Try to interpret all arguments as Python packages",
+    )
+    group.addoption(
+        "--ignore",
+        action="append",
+        metavar="path",
+        help="Ignore path during collection (multi-allowed)",
+    )
+    group.addoption(
+        "--ignore-glob",
+        action="append",
+        metavar="path",
+        help="Ignore path pattern during collection (multi-allowed)",
+    )
+    group.addoption(
+        "--deselect",
+        action="append",
+        metavar="nodeid_prefix",
+        help="Deselect item (via node id prefix) during collection (multi-allowed)",
+    )
+    group.addoption(
+        "--confcutdir",
+        dest="confcutdir",
+        default=None,
+        metavar="dir",
+        type=functools.partial(directory_arg, optname="--confcutdir"),
+        help="Only load conftest.py's relative to specified dir",
+    )
+    group.addoption(
+        "--noconftest",
+        action="store_true",
+        dest="noconftest",
+        default=False,
+        help="Don't load any conftest.py files",
+    )
+    group.addoption(
+        "--keepduplicates",
+        "--keep-duplicates",
+        action="store_true",
+        dest="keepduplicates",
+        default=False,
+        help="Keep duplicate tests",
+    )
+    group.addoption(
+        "--collect-in-virtualenv",
+        action="store_true",
+        dest="collect_in_virtualenv",
+        default=False,
+        help="Don't ignore tests in a local virtualenv directory",
+    )
+    group.addoption(
+        "--continue-on-collection-errors",
+        action="store_true",
+        default=False,
+        dest="continue_on_collection_errors",
+        help="Force test execution even if collection errors occur",
+    )
+    group.addoption(
+        "--import-mode",
+        default="prepend",
+        choices=["prepend", "append", "importlib"],
+        dest="importmode",
+        help="Prepend/append to sys.path when importing test modules and conftest "
+        "files. Default: prepend.",
+    )
+    parser.addini(
+        "norecursedirs",
+        "Directory patterns to avoid for recursion",
+        type="args",
+        default=[
+            "*.egg",
+            ".*",
+            "_darcs",
+            "build",
+            "CVS",
+            "dist",
+            "node_modules",
+            "venv",
+            "{arch}",
+        ],
+    )
+    parser.addini(
+        "testpaths",
+        "Directories to search for tests when no files or directories are given on the "
+        "command line",
+        type="args",
+        default=[],
+    )
+    parser.addini(
+        "collect_imported_tests",
+        "Whether to collect tests in imported modules outside `testpaths`",
+        type="bool",
+        default=True,
+    )
+    parser.addini(
+        "consider_namespace_packages",
+        type="bool",
+        default=False,
+        help="Consider namespace packages when resolving module names during import",
+    )
+
+    group = parser.getgroup("debugconfig", "test session debugging and configuration")
+    group._addoption(  # private to use reserved lower-case short option
+        "-c",
+        "--config-file",
+        metavar="FILE",
+        type=str,
+        dest="inifilename",
+        help="Load configuration from `FILE` instead of trying to locate one of the "
+        "implicit configuration files.",
+    )
+    group.addoption(
+        "--rootdir",
+        action="store",
+        dest="rootdir",
+        help="Define root directory for tests. Can be relative path: 'root_dir', './root_dir', "
+        "'root_dir/another_dir/'; absolute path: '/home/user/root_dir'; path with variables: "
+        "'$HOME/root_dir'.",
+    )
+    group.addoption(
+        "--basetemp",
+        dest="basetemp",
+        default=None,
+        type=validate_basetemp,
+        metavar="dir",
+        help=(
+            "Base temporary directory for this test run. "
+            "(Warning: this directory is removed if it exists.)"
+        ),
+    )
+
+
+def validate_basetemp(path: str) -> str:
+    # GH 7119
+    msg = "basetemp must not be empty, the current working directory or any parent directory of it"
+
+    # empty path
+    if not path:
+        raise argparse.ArgumentTypeError(msg)
+
+    def is_ancestor(base: Path, query: Path) -> bool:
+        """Return whether query is an ancestor of base."""
+        if base == query:
+            return True
+        return query in base.parents
+
+    # check if path is an ancestor of cwd
+    if is_ancestor(Path.cwd(), Path(path).absolute()):
+        raise argparse.ArgumentTypeError(msg)
+
+    # check symlinks for ancestors
+    if is_ancestor(Path.cwd().resolve(), Path(path).resolve()):
+        raise argparse.ArgumentTypeError(msg)
+
+    return path
+
+
+def wrap_session(
+    config: Config, doit: Callable[[Config, Session], int | ExitCode | None]
+) -> int | ExitCode:
+    """Skeleton command line program."""
+    session = Session.from_config(config)
+    session.exitstatus = ExitCode.OK
+    initstate = 0
+    try:
+        try:
+            config._do_configure()
+            initstate = 1
+            config.hook.pytest_sessionstart(session=session)
+            initstate = 2
+            session.exitstatus = doit(config, session) or 0
+        except UsageError:
+            session.exitstatus = ExitCode.USAGE_ERROR
+            raise
+        except Failed:
+            session.exitstatus = ExitCode.TESTS_FAILED
+        except (KeyboardInterrupt, exit.Exception):
+            excinfo = _pytest._code.ExceptionInfo.from_current()
+            exitstatus: int | ExitCode = ExitCode.INTERRUPTED
+            if isinstance(excinfo.value, exit.Exception):
+                if excinfo.value.returncode is not None:
+                    exitstatus = excinfo.value.returncode
+                if initstate < 2:
+                    sys.stderr.write(f"{excinfo.typename}: {excinfo.value.msg}\n")
+            config.hook.pytest_keyboard_interrupt(excinfo=excinfo)
+            session.exitstatus = exitstatus
+        except BaseException:
+            session.exitstatus = ExitCode.INTERNAL_ERROR
+            excinfo = _pytest._code.ExceptionInfo.from_current()
+            try:
+                config.notify_exception(excinfo, config.option)
+            except exit.Exception as exc:
+                if exc.returncode is not None:
+                    session.exitstatus = exc.returncode
+                sys.stderr.write(f"{type(exc).__name__}: {exc}\n")
+            else:
+                if isinstance(excinfo.value, SystemExit):
+                    sys.stderr.write("mainloop: caught unexpected SystemExit!\n")
+
+    finally:
+        # Explicitly break reference cycle.
+        excinfo = None  # type: ignore
+        os.chdir(session.startpath)
+        if initstate >= 2:
+            try:
+                config.hook.pytest_sessionfinish(
+                    session=session, exitstatus=session.exitstatus
+                )
+            except exit.Exception as exc:
+                if exc.returncode is not None:
+                    session.exitstatus = exc.returncode
+                sys.stderr.write(f"{type(exc).__name__}: {exc}\n")
+        config._ensure_unconfigure()
+    return session.exitstatus
+
+
+def pytest_cmdline_main(config: Config) -> int | ExitCode:
+    return wrap_session(config, _main)
+
+
+def _main(config: Config, session: Session) -> int | ExitCode | None:
+    """Default command line protocol for initialization, session,
+    running tests and reporting."""
+    config.hook.pytest_collection(session=session)
+    config.hook.pytest_runtestloop(session=session)
+
+    if session.testsfailed:
+        return ExitCode.TESTS_FAILED
+    elif session.testscollected == 0:
+        return ExitCode.NO_TESTS_COLLECTED
+    return None
+
+
+def pytest_collection(session: Session) -> None:
+    session.perform_collect()
+
+
+def pytest_runtestloop(session: Session) -> bool:
+    if session.testsfailed and not session.config.option.continue_on_collection_errors:
+        raise session.Interrupted(
+            f"{session.testsfailed} error{'s' if session.testsfailed != 1 else ''} during collection"
+        )
+
+    if session.config.option.collectonly:
+        return True
+
+    for i, item in enumerate(session.items):
+        nextitem = session.items[i + 1] if i + 1 < len(session.items) else None
+        item.config.hook.pytest_runtest_protocol(item=item, nextitem=nextitem)
+        if session.shouldfail:
+            raise session.Failed(session.shouldfail)
+        if session.shouldstop:
+            raise session.Interrupted(session.shouldstop)
+    return True
+
+
+def _in_venv(path: Path) -> bool:
+    """Attempt to detect if ``path`` is the root of a Virtual Environment by
+    checking for the existence of the pyvenv.cfg file.
+
+    [https://peps.python.org/pep-0405/]
+
+    For regression protection we also check for conda environments that do not include pyenv.cfg yet --
+    https://github.com/conda/conda/issues/13337 is the conda issue tracking adding pyenv.cfg.
+
+    Checking for the `conda-meta/history` file per https://github.com/pytest-dev/pytest/issues/12652#issuecomment-2246336902.
+
+    """
+    try:
+        return (
+            path.joinpath("pyvenv.cfg").is_file()
+            or path.joinpath("conda-meta", "history").is_file()
+        )
+    except OSError:
+        return False
+
+
+def pytest_ignore_collect(collection_path: Path, config: Config) -> bool | None:
+    if collection_path.name == "__pycache__":
+        return True
+
+    ignore_paths = config._getconftest_pathlist(
+        "collect_ignore", path=collection_path.parent
+    )
+    ignore_paths = ignore_paths or []
+    excludeopt = config.getoption("ignore")
+    if excludeopt:
+        ignore_paths.extend(absolutepath(x) for x in excludeopt)
+
+    if collection_path in ignore_paths:
+        return True
+
+    ignore_globs = config._getconftest_pathlist(
+        "collect_ignore_glob", path=collection_path.parent
+    )
+    ignore_globs = ignore_globs or []
+    excludeglobopt = config.getoption("ignore_glob")
+    if excludeglobopt:
+        ignore_globs.extend(absolutepath(x) for x in excludeglobopt)
+
+    if any(fnmatch.fnmatch(str(collection_path), str(glob)) for glob in ignore_globs):
+        return True
+
+    allow_in_venv = config.getoption("collect_in_virtualenv")
+    if not allow_in_venv and _in_venv(collection_path):
+        return True
+
+    if collection_path.is_dir():
+        norecursepatterns = config.getini("norecursedirs")
+        if any(fnmatch_ex(pat, collection_path) for pat in norecursepatterns):
+            return True
+
+    return None
+
+
+def pytest_collect_directory(
+    path: Path, parent: nodes.Collector
+) -> nodes.Collector | None:
+    return Dir.from_parent(parent, path=path)
+
+
+def pytest_collection_modifyitems(items: list[nodes.Item], config: Config) -> None:
+    deselect_prefixes = tuple(config.getoption("deselect") or [])
+    if not deselect_prefixes:
+        return
+
+    remaining = []
+    deselected = []
+    for colitem in items:
+        if colitem.nodeid.startswith(deselect_prefixes):
+            deselected.append(colitem)
+        else:
+            remaining.append(colitem)
+
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = remaining
+
+
+class FSHookProxy:
+    def __init__(
+        self,
+        pm: PytestPluginManager,
+        remove_mods: AbstractSet[object],
+    ) -> None:
+        self.pm = pm
+        self.remove_mods = remove_mods
+
+    def __getattr__(self, name: str) -> pluggy.HookCaller:
+        x = self.pm.subset_hook_caller(name, remove_plugins=self.remove_mods)
+        self.__dict__[name] = x
+        return x
+
+
+class Interrupted(KeyboardInterrupt):
+    """Signals that the test run was interrupted."""
+
+    __module__ = "builtins"  # For py3.
+
+
+class Failed(Exception):
+    """Signals a stop as failed test run."""
+
+
+@dataclasses.dataclass
+class _bestrelpath_cache(dict[Path, str]):
+    __slots__ = ("path",)
+
+    path: Path
+
+    def __missing__(self, path: Path) -> str:
+        r = bestrelpath(self.path, path)
+        self[path] = r
+        return r
+
+
+@final
+class Dir(nodes.Directory):
+    """Collector of files in a file system directory.
+
+    .. versionadded:: 8.0
+
+    .. note::
+
+        Python directories with an `__init__.py` file are instead collected by
+        :class:`~pytest.Package` by default. Both are :class:`~pytest.Directory`
+        collectors.
+    """
+
+    @classmethod
+    def from_parent(  # type: ignore[override]
+        cls,
+        parent: nodes.Collector,
+        *,
+        path: Path,
+    ) -> Self:
+        """The public constructor.
+
+        :param parent: The parent collector of this Dir.
+        :param path: The directory's path.
+        :type path: pathlib.Path
+        """
+        return super().from_parent(parent=parent, path=path)
+
+    def collect(self) -> Iterable[nodes.Item | nodes.Collector]:
+        config = self.config
+        col: nodes.Collector | None
+        cols: Sequence[nodes.Collector]
+        ihook = self.ihook
+        for direntry in scandir(self.path):
+            if direntry.is_dir():
+                path = Path(direntry.path)
+                if not self.session.isinitpath(path, with_parents=True):
+                    if ihook.pytest_ignore_collect(collection_path=path, config=config):
+                        continue
+                col = ihook.pytest_collect_directory(path=path, parent=self)
+                if col is not None:
+                    yield col
+
+            elif direntry.is_file():
+                path = Path(direntry.path)
+                if not self.session.isinitpath(path):
+                    if ihook.pytest_ignore_collect(collection_path=path, config=config):
+                        continue
+                cols = ihook.pytest_collect_file(file_path=path, parent=self)
+                yield from cols
+
+
+@final
+class Session(nodes.Collector):
+    """The root of the collection tree.
+
+    ``Session`` collects the initial paths given as arguments to pytest.
+    """
+
+    Interrupted = Interrupted
+    Failed = Failed
+    # Set on the session by runner.pytest_sessionstart.
+    _setupstate: SetupState
+    # Set on the session by fixtures.pytest_sessionstart.
+    _fixturemanager: FixtureManager
+    exitstatus: int | ExitCode
+
+    def __init__(self, config: Config) -> None:
+        super().__init__(
+            name="",
+            path=config.rootpath,
+            fspath=None,
+            parent=None,
+            config=config,
+            session=self,
+            nodeid=NodeId(path=""),
+        )
+        self.testsfailed = 0
+        self.testscollected = 0
+        self._shouldstop: bool | str = False
+        self._shouldfail: bool | str = False
+        self.trace = config.trace.root.get("collection")
+        self._initialpaths: frozenset[Path] = frozenset()
+        self._initialpaths_with_parents: frozenset[Path] = frozenset()
+        self._notfound: list[tuple[str, Sequence[nodes.Collector]]] = []
+        self._initial_parts: list[CollectionArgument] = []
+        self._collection_cache: dict[nodes.Collector, CollectReport] = {}
+        self.items: list[nodes.Item] = []
+
+        self._bestrelpathcache: dict[Path, str] = _bestrelpath_cache(config.rootpath)
+
+        self.config.pluginmanager.register(self, name="session")
+
+    @classmethod
+    def from_config(cls, config: Config) -> Session:
+        session: Session = cls._create(config=config)
+        return session
+
+    def __repr__(self) -> str:
+        return (
+            f"<{self.__class__.__name__} {self.name} "
+            f"exitstatus=%r "
+            f"testsfailed={self.testsfailed} "
+            f"testscollected={self.testscollected}>"
+        ) % getattr(self, "exitstatus", "<UNSET>")
+
+    @property
+    def shouldstop(self) -> bool | str:
+        return self._shouldstop
+
+    @shouldstop.setter
+    def shouldstop(self, value: bool | str) -> None:
+        # The runner checks shouldfail and assumes that if it is set we are
+        # definitely stopping, so prevent unsetting it.
+        if value is False and self._shouldstop:
+            warnings.warn(
+                PytestWarning(
+                    "session.shouldstop cannot be unset after it has been set; ignoring."
+                ),
+                stacklevel=2,
+            )
+            return
+        self._shouldstop = value
+
+    @property
+    def shouldfail(self) -> bool | str:
+        return self._shouldfail
+
+    @shouldfail.setter
+    def shouldfail(self, value: bool | str) -> None:
+        # The runner checks shouldfail and assumes that if it is set we are
+        # definitely stopping, so prevent unsetting it.
+        if value is False and self._shouldfail:
+            warnings.warn(
+                PytestWarning(
+                    "session.shouldfail cannot be unset after it has been set; ignoring."
+                ),
+                stacklevel=2,
+            )
+            return
+        self._shouldfail = value
+
+    @property
+    def startpath(self) -> Path:
+        """The path from which pytest was invoked.
+
+        .. versionadded:: 7.0.0
+        """
+        return self.config.invocation_params.dir
+
+    def _node_location_to_relpath(self, node_path: Path) -> str:
+        # bestrelpath is a quite slow function.
+        return self._bestrelpathcache[node_path]
+
+    @hookimpl(tryfirst=True)
+    def pytest_collectstart(self) -> None:
+        if self.shouldfail:
+            raise self.Failed(self.shouldfail)
+        if self.shouldstop:
+            raise self.Interrupted(self.shouldstop)
+
+    @hookimpl(tryfirst=True)
+    def pytest_runtest_logreport(self, report: TestReport | CollectReport) -> None:
+        if report.failed and not hasattr(report, "wasxfail"):
+            self.testsfailed += 1
+            maxfail = self.config.getvalue("maxfail")
+            if maxfail and self.testsfailed >= maxfail:
+                self.shouldfail = f"stopping after {self.testsfailed} failures"
+
+    pytest_collectreport = pytest_runtest_logreport
+
+    def isinitpath(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        with_parents: bool = False,
+    ) -> bool:
+        """Is path an initial path?
+
+        An initial path is a path explicitly given to pytest on the command
+        line.
+
+        :param with_parents:
+            If set, also return True if the path is a parent of an initial path.
+
+        .. versionchanged:: 8.0
+            Added the ``with_parents`` parameter.
+        """
+        # Optimization: Path(Path(...)) is much slower than isinstance.
+        path_ = path if isinstance(path, Path) else Path(path)
+        if with_parents:
+            return path_ in self._initialpaths_with_parents
+        else:
+            return path_ in self._initialpaths
+
+    def gethookproxy(self, fspath: os.PathLike[str]) -> pluggy.HookRelay:
+        # Optimization: Path(Path(...)) is much slower than isinstance.
+        path = fspath if isinstance(fspath, Path) else Path(fspath)
+        pm = self.config.pluginmanager
+        # Check if we have the common case of running
+        # hooks with all conftest.py files.
+        my_conftestmodules = pm._getconftestmodules(path)
+        remove_mods = pm._conftest_plugins.difference(my_conftestmodules)
+        proxy: pluggy.HookRelay
+        if remove_mods:
+            # One or more conftests are not in use at this path.
+            proxy = FSHookProxy(pm, remove_mods)  # type: ignore[assignment]
+        else:
+            # All plugins are active for this fspath.
+            proxy = self.config.hook
+        return proxy
+
+    def _collect_path(
+        self,
+        path: Path,
+        path_cache: dict[Path, Sequence[nodes.Collector]],
+    ) -> Sequence[nodes.Collector]:
+        """Create a Collector for the given path.
+
+        `path_cache` makes it so the same Collectors are returned for the same
+        path.
+        """
+        if path in path_cache:
+            return path_cache[path]
+
+        if path.is_dir():
+            ihook = self.gethookproxy(path.parent)
+            col: nodes.Collector | None = ihook.pytest_collect_directory(
+                path=path, parent=self
+            )
+            cols: Sequence[nodes.Collector] = (col,) if col is not None else ()
+
+        elif path.is_file():
+            ihook = self.gethookproxy(path)
+            cols = ihook.pytest_collect_file(file_path=path, parent=self)
+
+        else:
+            # Broken symlink or invalid/missing file.
+            cols = ()
+
+        path_cache[path] = cols
+        return cols
+
+    @overload
+    def perform_collect(
+        self, args: Sequence[str] | None = ..., genitems: Literal[True] = ...
+    ) -> Sequence[nodes.Item]: ...
+
+    @overload
+    def perform_collect(
+        self, args: Sequence[str] | None = ..., genitems: bool = ...
+    ) -> Sequence[nodes.Item | nodes.Collector]: ...
+
+    def perform_collect(
+        self, args: Sequence[str] | None = None, genitems: bool = True
+    ) -> Sequence[nodes.Item | nodes.Collector]:
+        """Perform the collection phase for this session.
+
+        This is called by the default :hook:`pytest_collection` hook
+        implementation; see the documentation of this hook for more details.
+        For testing purposes, it may also be called directly on a fresh
+        ``Session``.
+
+        This function normally recursively expands any collectors collected
+        from the session to their items, and only items are returned. For
+        testing purposes, this may be suppressed by passing ``genitems=False``,
+        in which case the return value contains these collectors unexpanded,
+        and ``session.items`` is empty.
+        """
+        if args is None:
+            args = self.config.args
+
+        self.trace("perform_collect", self, args)
+        self.trace.root.indent += 1
+
+        hook = self.config.hook
+
+        self._notfound = []
+        self._initial_parts = []
+        self._collection_cache = {}
+        self.items = []
+        items: Sequence[nodes.Item | nodes.Collector] = self.items
+        consider_namespace_packages: bool = self.config.getini(
+            "consider_namespace_packages"
+        )
+        try:
+            initialpaths: list[Path] = []
+            initialpaths_with_parents: list[Path] = []
+
+            collection_args = [
+                resolve_collection_argument(
+                    self.config.invocation_params.dir,
+                    arg,
+                    i,
+                    as_pypath=self.config.option.pyargs,
+                    consider_namespace_packages=consider_namespace_packages,
+                )
+                for i, arg in enumerate(args)
+            ]
+
+            if not self.config.getoption("keepduplicates"):
+                # Normalize the collection arguments -- remove duplicates and overlaps.
+                self._initial_parts = normalize_collection_arguments(collection_args)
+            else:
+                self._initial_parts = collection_args
+
+            for collection_argument in self._initial_parts:
+                initialpaths.append(collection_argument.path)
+                initialpaths_with_parents.append(collection_argument.path)
+                initialpaths_with_parents.extend(collection_argument.path.parents)
+            self._initialpaths = frozenset(initialpaths)
+            self._initialpaths_with_parents = frozenset(initialpaths_with_parents)
+
+            rep = collect_one_node(self)
+            self.ihook.pytest_collectreport(report=rep)
+            self.trace.root.indent -= 1
+            if self._notfound:
+                errors = []
+                for arg, collectors in self._notfound:
+                    if collectors:
+                        errors.append(
+                            f"not found: {arg}\n(no match in any of {collectors!r})"
+                        )
+                    else:
+                        errors.append(f"found no collectors for {arg}")
+
+                raise UsageError(*errors)
+
+            if not genitems:
+                items = rep.result
+            else:
+                if rep.passed:
+                    for node in rep.result:
+                        self.items.extend(self.genitems(node))
+
+            self.config.pluginmanager.check_pending()
+            hook.pytest_collection_modifyitems(
+                session=self, config=self.config, items=items
+            )
+        finally:
+            self._notfound = []
+            self._initial_parts = []
+            self._collection_cache = {}
+            hook.pytest_collection_finish(session=self)
+
+        if genitems:
+            self.testscollected = len(items)
+
+        return items
+
+    def _collect_one_node(
+        self,
+        node: nodes.Collector,
+        handle_dupes: bool = True,
+    ) -> tuple[CollectReport, bool]:
+        if node in self._collection_cache and handle_dupes:
+            rep = self._collection_cache[node]
+            return rep, True
+        else:
+            rep = collect_one_node(node)
+            if rep.passed and node in self._collection_cache:
+                # Re-collection (handle_dupes=False) creates fresh child nodes.
+                # Reuse previously-seen Directory children so that fixture
+                # registration (keyed by node identity) remains valid. (#14635)
+                #
+                # This post-processing reconciliation is intentional: the
+                # collection architecture is not ready for a session-global
+                # Directory node registry, and pushing deduplication into
+                # individual collectors (Dir.collect / Package.collect) would
+                # leak session-level concerns into node code and miss
+                # third-party Directory subclasses.
+                prev_result = self._collection_cache[node].result
+                prev_dirs = {
+                    child.path: child
+                    for child in prev_result
+                    if isinstance(child, nodes.Directory)
+                }
+                if prev_dirs:
+                    rep.result = [
+                        prev_dirs.get(child.path, child)
+                        if isinstance(child, nodes.Directory)
+                        else child
+                        for child in rep.result
+                    ]
+            self._collection_cache[node] = rep
+            return rep, False
+
+    def collect(self) -> Iterator[nodes.Item | nodes.Collector]:
+        # This is a cache for the root directories of the initial paths.
+        # We can't use collection_cache for Session because of its special
+        # role as the bootstrapping collector.
+        path_cache: dict[Path, Sequence[nodes.Collector]] = {}
+
+        pm = self.config.pluginmanager
+
+        for collection_argument in self._initial_parts:
+            self.trace("processing argument", collection_argument)
+            self.trace.root.indent += 1
+
+            argpath = collection_argument.path
+            names = collection_argument.parts
+            parametrization = collection_argument.parametrization
+            module_name = collection_argument.module_name
+
+            # resolve_collection_argument() ensures this.
+            if argpath.is_dir():
+                assert not names, f"invalid arg {(argpath, names)!r}"
+
+            paths = [argpath]
+            # Add relevant parents of the path, from the root, e.g.
+            #   /a/b/c.py -> [/, /a, /a/b, /a/b/c.py]
+            if module_name is None:
+                # Paths outside of the confcutdir should not be considered.
+                for path in argpath.parents:
+                    if not pm._is_in_confcutdir(path):
+                        break
+                    paths.insert(0, path)
+            else:
+                # For --pyargs arguments, only consider paths matching the module
+                # name. Paths beyond the package hierarchy are not included.
+                module_name_parts = module_name.split(".")
+                for i, path in enumerate(argpath.parents, 2):
+                    if i > len(module_name_parts) or path.stem != module_name_parts[-i]:
+                        break
+                    paths.insert(0, path)
+
+            # Start going over the parts from the root, collecting each level
+            # and discarding all nodes which don't match the level's part.
+            any_matched_in_initial_part = False
+            notfound_collectors = []
+            work: list[tuple[nodes.Collector | nodes.Item, list[Path | str]]] = [
+                (self, [*paths, *names])
+            ]
+            while work:
+                matchnode, matchparts = work.pop()
+
+                # Pop'd all of the parts, this is a match.
+                if not matchparts:
+                    yield matchnode
+                    any_matched_in_initial_part = True
+                    continue
+
+                # Should have been matched by now, discard.
+                if not isinstance(matchnode, nodes.Collector):
+                    continue
+
+                # Collect this level of matching.
+                # Collecting Session (self) is done directly to avoid endless
+                # recursion to this function.
+                subnodes: Sequence[nodes.Collector | nodes.Item]
+                if isinstance(matchnode, Session):
+                    assert isinstance(matchparts[0], Path)
+                    subnodes = matchnode._collect_path(matchparts[0], path_cache)
+                else:
+                    # For backward compat, files given directly multiple
+                    # times on the command line should not be deduplicated.
+                    handle_dupes = not (
+                        len(matchparts) == 1
+                        and isinstance(matchparts[0], Path)
+                        and matchparts[0].is_file()
+                    )
+                    rep, duplicate = self._collect_one_node(matchnode, handle_dupes)
+                    if not duplicate and not rep.passed:
+                        # Report collection failures here to avoid failing to
+                        # run some test specified in the command line because
+                        # the module could not be imported (#134).
+                        matchnode.ihook.pytest_collectreport(report=rep)
+                    if not rep.passed:
+                        continue
+                    subnodes = rep.result
+
+                # Prune this level.
+                any_matched_in_collector = False
+                for node in reversed(subnodes):
+                    # Path part e.g. `/a/b/` in `/a/b/test_file.py::TestIt::test_it`.
+                    if isinstance(matchparts[0], Path):
+                        is_match = node.path == matchparts[0]
+                        if sys.platform == "win32" and not is_match:
+                            # In case the file paths do not match, fallback to samefile() to
+                            # account for short-paths on Windows (#11895). But use a version
+                            # which doesn't resolve symlinks, otherwise we might match the
+                            # same file more than once (#12039).
+                            is_match = samefile_nofollow(node.path, matchparts[0])
+
+                    # Name part e.g. `TestIt` in `/a/b/test_file.py::TestIt::test_it`.
+                    else:
+                        if len(matchparts) == 1:
+                            # This the last part, one parametrization goes.
+                            if parametrization is not None:
+                                # A parametrized arg must match exactly.
+                                is_match = node.name == matchparts[0] + parametrization
+                            else:
+                                # A non-parameterized arg matches all parametrizations (if any).
+                                # TODO: Remove the hacky split once the collection structure
+                                # contains parametrization.
+                                is_match = node.name.split("[")[0] == matchparts[0]
+                        else:
+                            is_match = node.name == matchparts[0]
+                    if is_match:
+                        work.append((node, matchparts[1:]))
+                        any_matched_in_collector = True
+
+                if not any_matched_in_collector:
+                    notfound_collectors.append(matchnode)
+
+            if not any_matched_in_initial_part:
+                report_arg = "::".join((str(argpath), *names))
+                self._notfound.append((report_arg, notfound_collectors))
+
+            self.trace.root.indent -= 1
+
+    def genitems(self, node: nodes.Item | nodes.Collector) -> Iterator[nodes.Item]:
+        self.trace("genitems", node)
+        if isinstance(node, nodes.Item):
+            node.ihook.pytest_itemcollected(item=node)
+            yield node
+        else:
+            assert isinstance(node, nodes.Collector)
+            # For backward compat, dedup only applies to files.
+            handle_dupes = not isinstance(node, nodes.File)
+            rep, duplicate = self._collect_one_node(node, handle_dupes)
+            if rep.passed:
+                for subnode in rep.result:
+                    yield from self.genitems(subnode)
+            if not duplicate:
+                node.ihook.pytest_collectreport(report=rep)
+
+
+def search_pypath(
+    module_name: str, *, consider_namespace_packages: bool = False
+) -> str | None:
+    """Search sys.path for the given a dotted module name, and return its file
+    system path if found."""
+    try:
+        spec = importlib.util.find_spec(module_name)
+    # AttributeError: looks like package module, but actually filename
+    # ImportError: module does not exist
+    # ValueError: not a module name
+    except (AttributeError, ImportError, ValueError):
+        return None
+
+    if spec is None:
+        return None
+
+    if (
+        spec.submodule_search_locations is None
+        or len(spec.submodule_search_locations) == 0
+    ):
+        # Must be a simple module.
+        return spec.origin
+
+    if consider_namespace_packages:
+        # If submodule_search_locations is set, it's a package (regular or namespace).
+        # Typically there is a single entry, but documentation claims it can be empty too
+        #  (e.g. if the package has no physical location).
+        return spec.submodule_search_locations[0]
+
+    if spec.origin is None:
+        # This is only the case for namespace packages
+        return None
+
+    return os.path.dirname(spec.origin)
+
+
+@dataclasses.dataclass(frozen=True)
+class CollectionArgument:
+    """A resolved collection argument."""
+
+    path: Path
+    parts: Sequence[str]
+    parametrization: str | None
+    module_name: str | None
+    original_index: int
+
+
+def resolve_collection_argument(
+    invocation_path: Path,
+    arg: str,
+    arg_index: int,
+    *,
+    as_pypath: bool = False,
+    consider_namespace_packages: bool = False,
+) -> CollectionArgument:
+    """Parse path arguments optionally containing selection parts and return (fspath, names).
+
+    Command-line arguments can point to files and/or directories, and optionally contain
+    parts for specific tests selection, for example:
+
+        "pkg/tests/test_foo.py::TestClass::test_foo"
+
+    This function ensures the path exists, and returns a resolved `CollectionArgument`:
+
+        CollectionArgument(
+            path=Path("/full/path/to/pkg/tests/test_foo.py"),
+            parts=["TestClass", "test_foo"],
+            module_name=None,
+        )
+
+    When as_pypath is True, expects that the command-line argument actually contains
+    module paths instead of file-system paths:
+
+        "pkg.tests.test_foo::TestClass::test_foo[a,b]"
+
+    In which case we search sys.path for a matching module, and then return the *path* to the
+    found module, which may look like this:
+
+        CollectionArgument(
+            path=Path("/home/u/myvenv/lib/site-packages/pkg/tests/test_foo.py"),
+            parts=["TestClass", "test_foo"],
+            parametrization="[a,b]",
+            module_name="pkg.tests.test_foo",
+        )
+
+    If the path doesn't exist, raise UsageError.
+    If the path is a directory and selection parts are present, raise UsageError.
+    """
+    base, squacket, rest = arg.partition("[")
+    strpath, *parts = base.split("::")
+    if squacket and not parts:
+        raise UsageError(f"path cannot contain [] parametrization: {arg}")
+    parametrization = f"{squacket}{rest}" if squacket else None
+    module_name = None
+    if as_pypath:
+        pyarg_strpath = search_pypath(
+            strpath, consider_namespace_packages=consider_namespace_packages
+        )
+        if pyarg_strpath is not None:
+            module_name = strpath
+            strpath = pyarg_strpath
+    fspath = invocation_path / strpath
+    fspath = absolutepath(fspath)
+    if not safe_exists(fspath):
+        msg = (
+            "module or package not found: {arg} (missing __init__.py?)"
+            if as_pypath
+            else "file or directory not found: {arg}"
+        )
+        raise UsageError(msg.format(arg=arg))
+    if parts and fspath.is_dir():
+        msg = (
+            "package argument cannot contain :: selection parts: {arg}"
+            if as_pypath
+            else "directory argument cannot contain :: selection parts: {arg}"
+        )
+        raise UsageError(msg.format(arg=arg))
+    return CollectionArgument(
+        path=fspath,
+        parts=parts,
+        parametrization=parametrization,
+        module_name=module_name,
+        original_index=arg_index,
+    )
+
+
+def is_collection_argument_subsumed_by(
+    arg: CollectionArgument, by: CollectionArgument
+) -> bool:
+    """Check if `arg` is subsumed (contained) by `by`."""
+    # First check path subsumption.
+    if by.path != arg.path:
+        # `by` subsumes `arg` if `by` is a parent directory of `arg` and has no
+        # parts (collects everything in that directory).
+        if not by.parts:
+            return arg.path.is_relative_to(by.path)
+        return False
+    # Paths are equal, check parts.
+    # For example: ("TestClass",) is a prefix of ("TestClass", "test_method").
+    if len(by.parts) > len(arg.parts) or arg.parts[: len(by.parts)] != by.parts:
+        return False
+    # Paths and parts are equal, check parametrization.
+    # A `by` without parametrization (None) matches everything, e.g.
+    # `pytest x.py::test_it` matches `x.py::test_it[0]`. Otherwise must be
+    # exactly equal.
+    if by.parametrization is not None and by.parametrization != arg.parametrization:
+        return False
+    return True
+
+
+def normalize_collection_arguments(
+    collection_args: Sequence[CollectionArgument],
+) -> list[CollectionArgument]:
+    """Normalize collection arguments to eliminate overlapping paths and parts.
+
+    Detects when collection arguments overlap in either paths or parts and only
+    keeps the shorter prefix, or the earliest argument if duplicate, preserving
+    order. The result is prefix-free.
+    """
+    # A quadratic algorithm is not acceptable since large inputs are possible.
+    # So this uses an O(n*log(n)) algorithm which takes advantage of the
+    # property that after sorting, a collection argument will immediately
+    # precede collection arguments it subsumes. An O(n) algorithm is not worth
+    # it.
+    collection_args_sorted = sorted(
+        collection_args,
+        key=lambda arg: (arg.path, arg.parts, arg.parametrization or ""),
+    )
+    normalized: list[CollectionArgument] = []
+    last_kept = None
+    for arg in collection_args_sorted:
+        if last_kept is None or not is_collection_argument_subsumed_by(arg, last_kept):
+            normalized.append(arg)
+            last_kept = arg
+    normalized.sort(key=lambda arg: arg.original_index)
+    return normalized
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\main.py ====================
+
+"""EcoTrack Flask application entry point."""
+
+from ecotrack.web import create_app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=True)
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\__init__.py ====================
+
+"""EcoTrack package."""
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\gui\__init__.py ====================
+
+"""GUI package placeholder for later phases."""
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\activity.py ====================
+
+"""Base activity model for EcoTrack."""
+
+from abc import ABC, abstractmethod
+from datetime import date
+from numbers import Real
+from typing import Any
+
+from ..utils.exceptions import InvalidInputError
+from ..utils.validators import validate_date, validate_quantity
+
+
+class Activity(ABC):
+    """Abstract base for all sustainability activities.
+
+    Encapsulation keeps the shared activity state private and exposes it through
+    validated properties.
+    """
+
+    def __init__(
+        self,
+        activity_date: date | str,
+        quantity: Real,
+        notes: str = "",
+        user_id: str | int | None = None,
+    ) -> None:
+        """Initialize common activity state."""
+        self.activity_date = activity_date
+        self.quantity = quantity
+        self.notes = notes
+        self.user_id = user_id
+
+    @property
+    def activity_date(self) -> date:
+        """Return the validated activity date."""
+        return self._activity_date
+
+    @activity_date.setter
+    def activity_date(self, value: object) -> None:
+        """Set the activity date after validation."""
+        self._activity_date = validate_date(value)
+
+    @property
+    def quantity(self) -> float:
+        """Return the non-negative activity quantity."""
+        return self._quantity
+
+    @quantity.setter
+    def quantity(self, value: object) -> None:
+        """Set the quantity after validation."""
+        self._quantity = validate_quantity(value)
+
+    @property
+    def notes(self) -> str:
+        """Return activity notes."""
+        return self._notes
+
+    @notes.setter
+    def notes(self, value: object) -> None:
+        """Set notes; non-string values are rejected."""
+        if value is None:
+            value = ""
+        if not isinstance(value, str):
+            raise InvalidInputError("Notes must be a string")
+        self._notes = value
+
+    @property
+    def user_id(self) -> str | int | None:
+        """Return the optional user identifier."""
+        return self._user_id
+
+    @user_id.setter
+    def user_id(self, value: str | int | None) -> None:
+        """Set the optional user identifier."""
+        self._user_id = value
+
+    @property
+    @abstractmethod
+    def category(self) -> str:
+        """Return the factor category for this activity."""
+
+    @abstractmethod
+    def calculate_emission(self, factors: Any) -> float:
+        """Calculate emissions using an injected factors object."""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Activity":
+        """Rebuild an activity of this concrete class from a dictionary."""
+        if not isinstance(data, dict):
+            raise InvalidInputError("Activity data must be a dictionary")
+        payload = dict(data)
+        payload.pop("type", None)
+        return cls(**payload)
+
+    @staticmethod
+    def factor_value(entry: Any) -> float:
+        """Read a value from a factor entry or directly from a numeric fake."""
+        if isinstance(entry, dict):
+            value = entry.get("value")
+        else:
+            value = entry
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise InvalidInputError("Emission factor value must be a number")
+        if value < 0:
+            raise InvalidInputError("Emission factor value must be non-negative")
+        return float(value)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize common activity fields to a dictionary."""
+        return {
+            "type": type(self).__name__,
+            "activity_date": self.activity_date.isoformat(),
+            "quantity": self.quantity,
+            "notes": self.notes,
+            "user_id": self.user_id,
+        }
+
+    def __repr__(self) -> str:
+        """Return a concise debugging representation."""
+        return (
+            f"{type(self).__name__}(activity_date={self.activity_date!r}, "
+            f"quantity={self.quantity}, notes={self.notes!r}, user_id={self.user_id!r})"
+        )
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\electricity.py ====================
+
+"""Electricity activity model."""
+
+from typing import Any
+
+from .activity import Activity
+
+
+class ElectricityActivity(Activity):
+    """An electricity usage record in kilowatt-hours."""
+
+    def __init__(
+        self,
+        activity_date: Any,
+        units_kwh: float | None = None,
+        notes: str = "",
+        user_id: str | int | None = None,
+        quantity: float | None = None,
+    ) -> None:
+        """Initialize an electricity activity."""
+        resolved_quantity = units_kwh if units_kwh is not None else quantity
+        if resolved_quantity is None:
+            raise InvalidInputError("Electricity units in kWh are required")
+        super().__init__(activity_date, resolved_quantity, notes, user_id)
+
+    @property
+    def units_kwh(self) -> float:
+        """Return the usage quantity."""
+        return self.quantity
+
+    @property
+    def category(self) -> str:
+        """Return the electricity factor category."""
+        return "electricity"
+
+    def calculate_emission(self, factors: Any) -> float:
+        """Calculate electricity emissions using the per-kWh factor."""
+        entry = factors.get_factor(self.category, "per_kWh")
+        return self.units_kwh * self.factor_value(entry)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the electricity-specific fields."""
+        data = super().to_dict()
+        data.update({"units_kwh": self.units_kwh})
+        return data
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\food.py ====================
+
+"""Food activity model."""
+
+from typing import Any
+
+from ..utils.exceptions import InvalidInputError
+from .activity import Activity
+
+
+class FoodActivity(Activity):
+    """A food consumption record measured in servings."""
+
+    def __init__(
+        self,
+        activity_date: Any,
+        food_item: str,
+        servings: float | None = None,
+        notes: str = "",
+        user_id: str | int | None = None,
+        quantity: float | None = None,
+    ) -> None:
+        """Initialize a food activity."""
+        resolved_quantity = servings if servings is not None else quantity
+        if resolved_quantity is None:
+            raise InvalidInputError("Number of servings is required")
+        super().__init__(activity_date, resolved_quantity, notes, user_id)
+        if not isinstance(food_item, str) or not food_item.strip():
+            raise InvalidInputError("Food item must be a non-empty string")
+        self._food_item = food_item.strip().lower()
+
+    @property
+    def food_item(self) -> str:
+        """Return the normalized food item."""
+        return self._food_item
+
+    @property
+    def servings(self) -> float:
+        """Return the number of servings."""
+        return self.quantity
+
+    @property
+    def category(self) -> str:
+        """Return the food factor category."""
+        return "food"
+
+    def calculate_emission(self, factors: Any) -> float:
+        """Calculate food emissions using the selected item factor."""
+        entry = factors.get_factor(self.category, self.food_item)
+        return self.servings * self.factor_value(entry)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the food-specific fields."""
+        data = super().to_dict()
+        data.update({"food_item": self.food_item, "servings": self.servings})
+        return data
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\transport.py ====================
+
+"""Transport activity model."""
+
+from typing import Any
+
+from ..utils.exceptions import InvalidInputError
+from .activity import Activity
+
+
+class TransportActivity(Activity):
+    """A trip and its transport mode; inherits shared activity behavior."""
+
+    def __init__(
+        self,
+        activity_date: Any,
+        mode: str,
+        distance_km: float | None = None,
+        notes: str = "",
+        user_id: str | int | None = None,
+        quantity: float | None = None,
+    ) -> None:
+        """Initialize a transport activity."""
+        resolved_quantity = distance_km if distance_km is not None else quantity
+        if resolved_quantity is None:
+            raise InvalidInputError("Distance in km is required")
+        super().__init__(activity_date, resolved_quantity, notes, user_id)
+        if not isinstance(mode, str) or not mode.strip():
+            raise InvalidInputError("Transport mode must be a non-empty string")
+        self._mode = mode.strip().lower()
+
+    @property
+    def mode(self) -> str:
+        """Return the transport mode."""
+        return self._mode
+
+    @property
+    def distance_km(self) -> float:
+        """Return the distance as the base quantity."""
+        return self.quantity
+
+    @property
+    def category(self) -> str:
+        """Return the transport factor category."""
+        return "transport"
+
+    def calculate_emission(self, factors: Any) -> float:
+        """Calculate emissions polymorphically from the transport factor."""
+        entry = factors.get_factor(self.category, self.mode)
+        return self.distance_km * self.factor_value(entry)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the transport-specific fields."""
+        data = super().to_dict()
+        data.update({"mode": self.mode, "distance_km": self.distance_km})
+        return data
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\user.py ====================
+
+"""User and activity-log composition models."""
+
+from datetime import date, datetime
+from typing import Any, Iterator
+
+from ..utils.exceptions import InvalidInputError
+from ..utils.validators import validate_date
+from .activity import Activity
+
+
+class ActivityLog:
+    """Encapsulate a collection of activities.
+
+    Composition is demonstrated by User owning an ActivityLog, while shallow
+    copies protect the internal activity list from external mutation.
+    """
+
+    def __init__(self, activities: list[Activity] | None = None) -> None:
+        """Initialize an empty log or validate an initial activity list."""
+        self._activities: list[Activity] = []
+        if activities is not None:
+            for activity in activities:
+                self.add(activity)
+
+    def add(self, activity: Activity) -> None:
+        """Add an Activity instance to the log."""
+        if not isinstance(activity, Activity):
+            raise InvalidInputError("Activity log entries must be Activity instances")
+        self._activities.append(activity)
+
+    def get_all(self) -> list[Activity]:
+        """Return a shallow copy of the activity list."""
+        return list(self._activities)
+
+    def filter_by_category(self, category: str) -> list[Activity]:
+        """Return activities in the requested category."""
+        if not isinstance(category, str) or not category.strip():
+            raise InvalidInputError("Category must be a non-empty string")
+        normalized = category.strip().lower()
+        return [activity for activity in self._activities if activity.category.lower() == normalized]
+
+    def filter_by_date_range(self, start_date: date, end_date: date) -> list[Activity]:
+        """Return activities whose dates fall inclusively within the range."""
+        start = validate_date(start_date)
+        end = validate_date(end_date)
+        if start > end:
+            raise InvalidInputError("Start date must not be after end date")
+        return [activity for activity in self._activities if start <= activity.activity_date <= end]
+
+    def __len__(self) -> int:
+        """Return the number of logged activities."""
+        return len(self._activities)
+
+    def __iter__(self) -> Iterator[Activity]:
+        """Iterate over the encapsulated activities."""
+        return iter(self._activities)
+
+
+class User:
+    """Represent a hostel or city student and compose an ActivityLog."""
+
+    def __init__(
+        self,
+        user_id: int | None = None,
+        name: str = "",
+        hostel_or_city: str = "",
+        created_at: datetime | str | None = None,
+    ) -> None:
+        """Initialize user state and create a private activity log."""
+        self._user_id = user_id
+        self.name = name
+        self.hostel_or_city = hostel_or_city
+        self._created_at = self._validate_created_at(created_at)
+        self._activity_log = ActivityLog()
+
+    @staticmethod
+    def _validate_created_at(value: datetime | str | None) -> datetime:
+        """Normalize an optional creation timestamp to a datetime."""
+        if value is None:
+            return datetime.now()
+        if isinstance(value, datetime):
+            return value
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value)
+            except ValueError as exc:
+                raise InvalidInputError("Created-at must be a valid ISO datetime") from exc
+        raise InvalidInputError("Created-at must be a datetime or ISO string")
+
+    @property
+    def user_id(self) -> int | None:
+        """Return the optional user identifier."""
+        return self._user_id
+
+    @user_id.setter
+    def user_id(self, value: int | None) -> None:
+        """Set the generated or deserialized user identifier."""
+        self._user_id = value
+
+    @property
+    def name(self) -> str:
+        """Return the user's stripped name."""
+        return self._name
+
+    @name.setter
+    def name(self, value: object) -> None:
+        """Set a non-empty stripped name."""
+        if not isinstance(value, str) or not value.strip():
+            raise InvalidInputError("Name must be a non-empty string")
+        self._name = value.strip()
+
+    @property
+    def hostel_or_city(self) -> str:
+        """Return the user's stripped hostel or city."""
+        return self._hostel_or_city
+
+    @hostel_or_city.setter
+    def hostel_or_city(self, value: object) -> None:
+        """Set a non-empty stripped hostel or city."""
+        if not isinstance(value, str) or not value.strip():
+            raise InvalidInputError("Hostel or city must be a non-empty string")
+        self._hostel_or_city = value.strip()
+
+    @property
+    def created_at(self) -> datetime:
+        """Return the creation timestamp."""
+        return self._created_at
+
+    @property
+    def activity_log(self) -> ActivityLog:
+        """Return the read-only composed activity log."""
+        return self._activity_log
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the user and retain activity-log contents."""
+        return {
+            "user_id": self.user_id,
+            "name": self.name,
+            "hostel_or_city": self.hostel_or_city,
+            "created_at": self.created_at.isoformat(),
+            "activities": [activity.to_dict() for activity in self.activity_log],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "User":
+        """Rebuild a user from a dictionary."""
+        if not isinstance(data, dict):
+            raise InvalidInputError("User data must be a dictionary")
+        payload = dict(data)
+        activities = payload.pop("activities", None)
+        payload.pop("activity_log", None)
+        user = cls(
+            user_id=payload.get("user_id"),
+            name=payload.get("name", ""),
+            hostel_or_city=payload.get("hostel_or_city", ""),
+            created_at=payload.get("created_at"),
+        )
+        if activities is not None:
+            if not isinstance(activities, list):
+                raise InvalidInputError("Activities must be a list")
+            for activity_data in activities:
+                if not isinstance(activity_data, dict):
+                    raise InvalidInputError("Activity data must be a dictionary")
+                activity_type = activity_data.get("type")
+                from .electricity import ElectricityActivity
+                from .food import FoodActivity
+                from .transport import TransportActivity
+                from .waste import WasteActivity
+                activity_classes = {
+                    "TransportActivity": TransportActivity,
+                    "ElectricityActivity": ElectricityActivity,
+                    "FoodActivity": FoodActivity,
+                    "WasteActivity": WasteActivity,
+                }
+                activity_class = activity_classes.get(activity_type)
+                if activity_class is not None:
+                    user.activity_log.add(activity_class.from_dict(activity_data))
+        return user
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\waste.py ====================
+
+"""Waste activity model."""
+
+from typing import Any
+
+from ..utils.exceptions import InvalidInputError
+from .activity import Activity
+
+
+class WasteActivity(Activity):
+    """A waste record measured in kilograms."""
+
+    def __init__(
+        self,
+        activity_date: Any,
+        waste_type: str,
+        weight_kg: float | None = None,
+        notes: str = "",
+        user_id: str | int | None = None,
+        quantity: float | None = None,
+    ) -> None:
+        """Initialize a waste activity."""
+        resolved_quantity = weight_kg if weight_kg is not None else quantity
+        if resolved_quantity is None:
+            raise InvalidInputError("Waste weight in kg is required")
+        super().__init__(activity_date, resolved_quantity, notes, user_id)
+        if not isinstance(waste_type, str) or not waste_type.strip():
+            raise InvalidInputError("Waste type must be a non-empty string")
+        self._waste_type = waste_type.strip().lower()
+
+    @property
+    def waste_type(self) -> str:
+        """Return the normalized waste type."""
+        return self._waste_type
+
+    @property
+    def weight_kg(self) -> float:
+        """Return the waste weight in kilograms."""
+        return self.quantity
+
+    @property
+    def category(self) -> str:
+        """Return the waste factor category."""
+        return "waste"
+
+    def calculate_emission(self, factors: Any) -> float:
+        """Calculate waste emissions using the selected waste factor."""
+        entry = factors.get_factor(self.category, self.waste_type)
+        return self.weight_kg * self.factor_value(entry)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the waste-specific fields."""
+        data = super().to_dict()
+        data.update({"waste_type": self.waste_type, "weight_kg": self.weight_kg})
+        return data
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\models\__init__.py ====================
+
+"""Core EcoTrack activity models."""
+
+from .activity import Activity
+from .transport import TransportActivity
+from .electricity import ElectricityActivity
+from .food import FoodActivity
+from .waste import WasteActivity
+from .user import User, ActivityLog
+
+__all__ = [
+    "Activity",
+    "TransportActivity",
+    "ElectricityActivity",
+    "FoodActivity",
+    "WasteActivity",
+    "ActivityLog",
+    "User",
+]
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\repositories\activity_repository.py ====================
+
+"""SQLite repository for activity persistence."""
+
+import sqlite3
+from datetime import date, datetime
+
+from ..models.activity import Activity
+from ..models.electricity import ElectricityActivity
+from ..models.food import FoodActivity
+from ..models.transport import TransportActivity
+from ..models.user import ActivityLog
+from ..models.waste import WasteActivity
+from ..utils.exceptions import InvalidInputError
+from .database import DatabaseManager
+
+
+class ActivityRepository:
+    """Persist concrete activity subclasses through a polymorphic repository API."""
+
+    def __init__(self, db_manager: DatabaseManager) -> None:
+        """Initialize the repository with a database manager."""
+        self.db_manager = db_manager
+
+    def add(self, activity: Activity, co2e_kg: float, factor_version: str) -> int:
+        """Insert an activity, mapping concrete fields to normalized columns."""
+        if activity.user_id is None:
+            raise InvalidInputError("Activity user_id is required")
+
+        category = activity.category.lower()
+        if isinstance(activity, TransportActivity):
+            activity_type = activity.mode
+            unit = "km"
+        elif isinstance(activity, ElectricityActivity):
+            activity_type = "per_kwh"
+            unit = "kWh"
+        elif isinstance(activity, FoodActivity):
+            activity_type = activity.food_item
+            unit = "serving"
+        elif isinstance(activity, WasteActivity):
+            activity_type = activity.waste_type
+            unit = "kg"
+        else:
+            raise InvalidInputError("Unsupported Activity subclass")
+
+        with self.db_manager.get_connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO activities
+                    (user_id, category, activity_type, quantity, unit,
+                     activity_date, notes, co2e_kg, factor_version, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    activity.user_id,
+                    category,
+                    activity_type,
+                    activity.quantity,
+                    unit,
+                    activity.activity_date.isoformat(),
+                    activity.notes,
+                    float(co2e_kg),
+                    factor_version,
+                    datetime.now().isoformat(),
+                ),
+            )
+        return int(cursor.lastrowid)
+
+    def _row_to_activity(self, row: sqlite3.Row) -> Activity:
+        """Reconstruct the exact concrete subclass from a database row."""
+        common = {
+            "activity_date": row["activity_date"],
+            "notes": row["notes"] or "",
+            "user_id": int(row["user_id"]),
+        }
+        quantity = float(row["quantity"])
+
+        if row["category"] == "transport":
+            return TransportActivity(mode=row["activity_type"], distance_km=quantity, **common)
+        if row["category"] == "electricity":
+            return ElectricityActivity(units_kwh=quantity, **common)
+        if row["category"] == "food":
+            return FoodActivity(food_item=row["activity_type"], servings=quantity, **common)
+        if row["category"] == "waste":
+            return WasteActivity(waste_type=row["activity_type"], weight_kg=quantity, **common)
+        raise InvalidInputError(f"Unknown activity category: {row['category']}")
+
+    def get_by_user(
+        self,
+        user_id: int,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        category: str | None = None,
+    ) -> list[dict]:
+        """Fetch activity records with optional date and category filters."""
+        clauses = ["user_id = ?"]
+        parameters: list[object] = [user_id]
+
+        if start_date is not None:
+            clauses.append("activity_date >= ?")
+            parameters.append(start_date.isoformat())
+        if end_date is not None:
+            clauses.append("activity_date <= ?")
+            parameters.append(end_date.isoformat())
+        if category is not None:
+            clauses.append("category = ?")
+            parameters.append(category.strip().lower())
+
+        query = (
+            "SELECT * FROM activities WHERE " + " AND ".join(clauses)
+            + " ORDER BY activity_date DESC, id DESC"
+        )
+        with self.db_manager.get_connection() as connection:
+            rows = connection.execute(query, parameters).fetchall()
+
+        return [
+            {
+                "id": int(row["id"]),
+                "activity": self._row_to_activity(row),
+                "co2e_kg": float(row["co2e_kg"]),
+                "factor_version": row["factor_version"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def get_user_activity_log(self, user_id: int) -> ActivityLog:
+        """Fetch and compose a user's reconstructed ActivityLog."""
+        log = ActivityLog()
+        for record in self.get_by_user(user_id):
+            log.add(record["activity"])
+        return log
+
+    def delete(self, activity_id: int) -> bool:
+        """Delete one activity row by primary key."""
+        with self.db_manager.get_connection() as connection:
+            cursor = connection.execute("DELETE FROM activities WHERE id = ?", (activity_id,))
+        return cursor.rowcount > 0
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\repositories\database.py ====================
+
+"""SQLite database lifecycle and schema management."""
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+from ..utils.exceptions import DatabaseError
+
+
+class DatabaseManager:
+    """Manage SQLite connections and the EcoTrack schema.
+
+    File connections are opened per context. An in-memory database uses one
+    shared connection so initialization remains visible across repositories.
+    """
+
+    def __init__(self, db_path: str | Path = "data/ecotrack.db") -> None:
+        """Store the database path and initialize the schema."""
+        self.db_path = str(db_path)
+        self._memory_connection: sqlite3.Connection | None = None
+
+        if self.db_path == ":memory:":
+            self._memory_connection = sqlite3.connect(
+                ":memory:", check_same_thread=False
+            )
+        else:
+            path = Path(self.db_path)
+            if path.parent != Path("."):
+                path.parent.mkdir(parents=True, exist_ok=True)
+
+        self.initialize_schema()
+
+    @contextmanager
+    def get_connection(self) -> Iterator[sqlite3.Connection]:
+        """Yield a configured connection and translate SQLite failures."""
+        if self.db_path == ":memory:":
+            connection = self._memory_connection
+            if connection is None:
+                raise DatabaseError("Persistent in-memory SQLite connection is unavailable")
+            should_close = False
+        else:
+            try:
+                connection = sqlite3.connect(self.db_path)
+            except sqlite3.Error as exc:
+                raise DatabaseError(f"Unable to open database: {exc}") from exc
+            should_close = True
+
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON;")
+            yield connection
+            connection.commit()
+        except sqlite3.Error as exc:
+            if connection is not None:
+                connection.rollback()
+            raise DatabaseError(str(exc)) from exc
+        except Exception:
+            if connection is not None:
+                connection.rollback()
+            raise
+        finally:
+            if should_close:
+                connection.close()
+
+    def initialize_schema(self) -> None:
+        """Create EcoTrack tables if they do not already exist."""
+        try:
+            with self.get_connection() as connection:
+                connection.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL,
+                        hostel_or_city TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS activities (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL,
+                        category TEXT NOT NULL,
+                        activity_type TEXT NOT NULL,
+                        quantity REAL NOT NULL,
+                        unit TEXT NOT NULL,
+                        activity_date TEXT NOT NULL,
+                        notes TEXT,
+                        co2e_kg REAL NOT NULL,
+                        factor_version TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                    );
+                    """
+                )
+        except sqlite3.Error as exc:
+            raise DatabaseError(str(exc)) from exc
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\repositories\user_repository.py ====================
+
+"""SQLite repository for User persistence."""
+
+from datetime import datetime
+
+from ..models.user import User
+from ..utils.exceptions import InvalidInputError
+from .database import DatabaseManager
+
+
+class UserRepository:
+    """Keep persistence operations separate from the UI and domain model."""
+
+    def __init__(self, db_manager: DatabaseManager) -> None:
+        """Initialize the repository with a database manager."""
+        self.db_manager = db_manager
+
+    def create(self, user: User) -> User:
+        """Insert a user and assign the generated primary key."""
+        with self.db_manager.get_connection() as connection:
+            cursor = connection.execute(
+                "INSERT INTO users (name, hostel_or_city, created_at) VALUES (?, ?, ?)",
+                (user.name, user.hostel_or_city, user.created_at.isoformat()),
+            )
+            user.user_id = int(cursor.lastrowid)
+        return user
+
+    def get_by_id(self, user_id: int) -> User | None:
+        """Retrieve one user by primary key."""
+        with self.db_manager.get_connection() as connection:
+            row = connection.execute(
+                "SELECT id, name, hostel_or_city, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return self._row_to_user(row)
+
+    def get_all(self) -> list[User]:
+        """Retrieve all users ordered by primary key."""
+        with self.db_manager.get_connection() as connection:
+            rows = connection.execute(
+                "SELECT id, name, hostel_or_city, created_at FROM users ORDER BY id"
+            ).fetchall()
+        return [self._row_to_user(row) for row in rows]
+
+    def update(self, user: User) -> bool:
+        """Update mutable user fields for the user's primary key."""
+        if user.user_id is None:
+            raise InvalidInputError("A persisted user_id is required for update")
+        with self.db_manager.get_connection() as connection:
+            cursor = connection.execute(
+                "UPDATE users SET name = ?, hostel_or_city = ? WHERE id = ?",
+                (user.name, user.hostel_or_city, user.user_id),
+            )
+        return cursor.rowcount > 0
+
+    def delete(self, user_id: int) -> bool:
+        """Delete a user and rely on the foreign-key cascade for activities."""
+        with self.db_manager.get_connection() as connection:
+            cursor = connection.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return cursor.rowcount > 0
+
+    @staticmethod
+    def _row_to_user(row: object) -> User:
+        """Reconstruct a User domain object from a database row."""
+        return User(
+            user_id=int(row["id"]),
+            name=row["name"],
+            hostel_or_city=row["hostel_or_city"],
+            created_at=row["created_at"],
+        )
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\repositories\__init__.py ====================
+
+"""SQLite repository implementations for EcoTrack persistence."""
+
+from .activity_repository import ActivityRepository
+from .database import DatabaseManager
+from .user_repository import UserRepository
+
+__all__ = ["DatabaseManager", "UserRepository", "ActivityRepository"]
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\services\analytics_service.py ====================
+
+"""In-memory analytics for repository activity records."""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Iterable
+
+from ..utils.exceptions import InvalidInputError
+
+
+class AnalyticsService:
+    """Aggregate activity records without Flask or SQLite dependencies."""
+
+    _VALID_PERIODS = {"daily", "weekly", "monthly", "all"}
+
+    def filter_by_period(
+        self,
+        records: list[dict],
+        period: str = "weekly",
+        reference_date: date | None = None,
+    ) -> list[dict]:
+        """Filter records to a recognized date window inclusive."""
+        normalized = period.lower().strip()
+        if normalized not in self._VALID_PERIODS:
+            raise InvalidInputError("Period must be daily, weekly, monthly, or all")
+        reference = reference_date or date.today()
+
+        if normalized == "all":
+            return list(records)
+
+        if normalized == "daily":
+            start_date = reference
+        elif normalized == "weekly":
+            start_date = reference - timedelta(days=6)
+        else:
+            start_date = reference - timedelta(days=29)
+
+        filtered: list[dict] = []
+        for record in records:
+            activity_date = record["activity"].activity_date
+            if isinstance(activity_date, date) and start_date <= activity_date <= reference:
+                filtered.append(record)
+        return filtered
+
+    def category_breakdown(self, records: list[dict]) -> dict[str, float]:
+        """Return emissions by category sorted from highest to lowest."""
+        totals: dict[str, float] = defaultdict(float)
+        for record in records:
+            category = record["activity"].category
+            totals[category] += float(record["co2e_kg"])
+        return {
+            category: round(total, 4)
+            for category, total in sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+        }
+
+    def daily_trend(
+        self,
+        records: list[dict],
+        period: str = "weekly",
+        reference_date: date | None = None,
+    ) -> list[dict]:
+        """Build chronological daily totals and zero-fill bounded windows."""
+        normalized = period.lower().strip()
+        if normalized not in self._VALID_PERIODS:
+            raise InvalidInputError("Period must be daily, weekly, monthly, or all")
+        reference = reference_date or date.today()
+
+        totals: dict[date, float] = defaultdict(float)
+        for record in records:
+            activity_date = record["activity"].activity_date
+            totals[activity_date] += float(record["co2e_kg"])
+
+        if normalized == "all":
+            dates = sorted(totals)
+        else:
+            if normalized == "daily":
+                start_date = reference
+            elif normalized == "weekly":
+                start_date = reference - timedelta(days=6)
+            else:
+                start_date = reference - timedelta(days=29)
+            dates = [start_date + timedelta(days=offset) for offset in range((reference - start_date).days + 1)]
+
+        return [
+            {"date": current_date.isoformat(), "co2e_kg": round(totals[current_date], 4)}
+            for current_date in dates
+        ]
+
+    @staticmethod
+    def _activity_type(activity) -> str:
+        """Resolve an activity-specific item label for contributor grouping."""
+        if activity.category == "transport":
+            return activity.mode
+        if activity.category == "electricity":
+            return "per_kwh"
+        if activity.category == "food":
+            return activity.food_item
+        if activity.category == "waste":
+            return activity.waste_type
+        return "unknown"
+
+    def top_contributors(self, records: list[dict], limit: int = 5) -> list[dict]:
+        """Rank category/item combinations by estimated emissions."""
+        if limit < 0:
+            raise InvalidInputError("Contributor limit must be non-negative")
+
+        totals: dict[tuple[str, str], float] = defaultdict(float)
+        counts: dict[tuple[str, str], int] = defaultdict(int)
+        overall_total = 0.0
+
+        for record in records:
+            activity = record["activity"]
+            emission = float(record["co2e_kg"])
+            key = (activity.category, self._activity_type(activity))
+            totals[key] += emission
+            counts[key] += 1
+            overall_total += emission
+
+        ranked = sorted(totals.items(), key=lambda item: (-item[1], item[0][0], item[0][1]))
+        return [
+            {
+                "category": key[0],
+                "activity_type": key[1],
+                "total_co2e_kg": round(total, 4),
+                "count": counts[key],
+                "share_percent": round((total / overall_total * 100.0) if overall_total != 0 else 0.0, 4),
+            }
+            for key, total in ranked[:limit]
+        ]
+
+    def build_dashboard_summary(
+        self,
+        records: list[dict],
+        period: str = "weekly",
+        reference_date: date | None = None,
+    ) -> dict:
+        """Build dashboard totals and analytics for one period window."""
+        filtered = self.filter_by_period(records, period, reference_date)
+        normalized = period.lower().strip()
+        trend = self.daily_trend(filtered, normalized, reference_date)
+        total = round(sum(float(record["co2e_kg"]) for record in filtered), 4)
+
+        if normalized == "daily":
+            denominator = 1
+        elif normalized == "weekly":
+            denominator = 7
+        elif normalized == "monthly":
+            denominator = 30
+        else:
+            denominator = len(trend) if trend else 0
+
+        daily_average = round(total / denominator, 4) if denominator else 0.0
+        breakdown = self.category_breakdown(filtered)
+        top_category = next(iter(breakdown), "No data") if breakdown else "No data"
+
+        return {
+            "period": normalized,
+            "total_co2e_kg": total,
+            "activity_count": len(filtered),
+            "daily_average_kg": daily_average,
+            "top_category": top_category,
+            "category_breakdown": breakdown,
+            "daily_trend": trend,
+            "top_contributors": self.top_contributors(filtered),
+        }
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\services\emission_service.py ====================
+
+"""Emission calculation service using dependency-injected factor loading."""
+
+from typing import Iterable
+
+from ..models.activity import Activity
+from ..utils.factor_loader import EmissionFactors
+
+
+class EmissionService:
+    """Calculate emissions without coupling models to factor storage or UI."""
+
+    def __init__(self, factors: EmissionFactors) -> None:
+        """Initialize the service with an emission-factor dependency."""
+        self._factors = factors
+
+    @property
+    def factor_version(self) -> str:
+        """Return the loaded factor configuration version."""
+        version = getattr(self._factors, "version", None)
+        return version if isinstance(version, str) else "unknown"
+
+    def calculate_activity_emission(self, activity: Activity) -> float:
+        """Calculate one activity emission polymorphically and round it."""
+        return round(float(activity.calculate_emission(self._factors)), 4)
+
+    def _factor_item(self, activity: Activity) -> str:
+        """Resolve the factor item from serialized activity fields."""
+        data = activity.to_dict()
+        category = activity.category
+        if category == "transport":
+            return str(data["mode"])
+        if category == "food":
+            return str(data["food_item"])
+        if category == "waste":
+            return str(data["waste_type"])
+        if category == "electricity":
+            return "per_kWh"
+        return ""
+
+    def evaluate_activity(self, activity: Activity) -> dict:
+        """Serialize one activity with emission and factor metadata."""
+        data = activity.to_dict()
+        item = self._factor_item(activity)
+        entry = self._factors.get_factor(activity.category, item)
+
+        is_verified_method = getattr(self._factors, "is_verified", None)
+        if callable(is_verified_method):
+            verified = bool(is_verified_method(activity.category, item))
+        elif isinstance(entry, dict):
+            verified = entry.get("verified") is True
+        else:
+            verified = False
+
+        data.update(
+            {
+                "co2e_kg": self.calculate_activity_emission(activity),
+                "factor_version": self.factor_version,
+                "verified": verified,
+            }
+        )
+        return data
+
+    def calculate_total_emission(self, activities: Iterable[Activity]) -> float:
+        """Sum emissions across any Activity iterable via polymorphism."""
+        total = sum(self.calculate_activity_emission(activity) for activity in activities)
+        return round(float(total), 4)
+
+    def calculate_breakdown_by_category(self, activities: Iterable[Activity]) -> dict[str, float]:
+        """Return rounded emission totals grouped by activity category."""
+        breakdown: dict[str, float] = {}
+        for activity in activities:
+            category = activity.category
+            breakdown.setdefault(category, 0.0)
+            breakdown[category] += self.calculate_activity_emission(activity)
+        return {category: round(total, 4) for category, total in breakdown.items()}
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\services\simulator_service.py ====================
+
+"""Pure what-if simulator operating on deep-copied activity logs."""
+
+import copy
+from dataclasses import dataclass
+
+from ..models.activity import Activity
+from ..models.electricity import ElectricityActivity
+from ..models.food import FoodActivity
+from ..models.transport import TransportActivity
+from ..models.user import ActivityLog
+from ..models.waste import WasteActivity
+from ..utils.exceptions import InvalidInputError
+from .emission_service import EmissionService
+
+
+@dataclass
+class Scenario:
+    """Describe one lifestyle what-if transformation."""
+
+    name: str
+    category: str
+    action_type: str
+    from_item: str | None = None
+    to_item: str | None = None
+    reduction_percent: float = 0.0
+
+
+@dataclass
+class SimulationResult:
+    """Hold baseline and simulated emissions for one scenario."""
+
+    scenario_name: str
+    baseline_co2e_kg: float
+    simulated_co2e_kg: float
+    potential_savings_kg: float
+    savings_percent: float
+    baseline_by_category: dict[str, float]
+    simulated_by_category: dict[str, float]
+
+
+class SimulatorService:
+    """Compare scenarios without touching the database or original activities."""
+
+    _VALID_CATEGORIES = {"transport", "electricity", "food", "waste"}
+    _VALID_ACTIONS = {"replace_item", "percent_reduction"}
+
+    def __init__(self, emission_service: EmissionService) -> None:
+        """Store only the emission service dependency."""
+        self._emission_service = emission_service
+
+    def validate_scenario(self, scenario: Scenario) -> None:
+        """Validate scenario category, action, and reduction range."""
+        if scenario.category not in self._VALID_CATEGORIES:
+            raise InvalidInputError("Unknown scenario category")
+        if scenario.action_type not in self._VALID_ACTIONS:
+            raise InvalidInputError("Unknown scenario action_type")
+        if not 0.0 <= float(scenario.reduction_percent) <= 100.0:
+            raise InvalidInputError("reduction_percent must be between 0 and 100")
+        if scenario.action_type == "replace_item" and not scenario.to_item:
+            raise InvalidInputError("to_item is required for replace_item scenarios")
+
+    def get_preset_scenarios(self) -> list[Scenario]:
+        """Return four practical hostel-student presets using configured keys."""
+        factors = getattr(self._emission_service, "_factors", None)
+
+        transport_items = factors.get_category_items("transport") if factors and hasattr(factors, "get_category_items") else ["bike", "bus", "car", "cycling", "train", "walking"]
+        food_items = factors.get_category_items("food") if factors and hasattr(factors, "get_category_items") else ["rice_meal", "dairy", "chicken", "egg", "mutton"]
+        waste_items = factors.get_category_items("waste") if factors and hasattr(factors, "get_category_items") else ["plastic", "paper", "food_waste", "e_waste"]
+
+        car_to = "bus" if "bus" in transport_items else ("cycling" if "cycling" in transport_items else (transport_items[0] if transport_items else "bus"))
+        vegetarian_to = "rice_meal" if "rice_meal" in food_items else (food_items[0] if food_items else "rice_meal")
+        waste_item = "plastic" if "plastic" in waste_items else (waste_items[0] if waste_items else "plastic")
+
+        return [
+            Scenario("Bus instead of car", "transport", "replace_item", "car", car_to),
+            Scenario("Cut electricity use", "electricity", "percent_reduction", reduction_percent=20.0),
+            Scenario("Swap meat for rice meals", "food", "replace_item", "mutton", vegetarian_to),
+            Scenario("Reduce waste", "waste", "percent_reduction", from_item=waste_item, reduction_percent=30.0),
+        ]
+
+    @staticmethod
+    def _matches_item(activity: Activity, category: str, from_item: str | None) -> bool:
+        """Match a category and optional wildcard item."""
+        if activity.category != category:
+            return False
+        if from_item is None:
+            return True
+        if isinstance(activity, TransportActivity):
+            return activity.mode == from_item
+        if isinstance(activity, FoodActivity):
+            return activity.food_item == from_item
+        if isinstance(activity, WasteActivity):
+            return activity.waste_type == from_item
+        return True
+
+    def _apply_scenario(self, activity_log: ActivityLog, scenario: Scenario) -> ActivityLog:
+        """Transform matching cloned activities according to the scenario."""
+        transformed = copy.deepcopy(activity_log)
+        for activity in transformed:
+            if not self._matches_item(activity, scenario.category, scenario.from_item):
+                continue
+
+            if scenario.action_type == "replace_item":
+                if isinstance(activity, TransportActivity):
+                    activity._mode = scenario.to_item
+                elif isinstance(activity, FoodActivity):
+                    activity._food_item = scenario.to_item
+                elif isinstance(activity, WasteActivity):
+                    activity._waste_type = scenario.to_item
+            elif scenario.action_type == "percent_reduction":
+                activity.quantity = activity.quantity * (1.0 - scenario.reduction_percent / 100.0)
+        return transformed
+
+    def _total_and_categories(self, activity_log: ActivityLog) -> tuple[float, dict[str, float]]:
+        """Calculate total and category emissions for an activity log."""
+        totals: dict[str, float] = {}
+        total = 0.0
+        for activity in activity_log:
+            emission = self._emission_service.calculate_activity_emission(activity)
+            total += emission
+            totals[activity.category] = round(totals.get(activity.category, 0.0) + emission, 4)
+        return round(total, 4), {key: round(value, 4) for key, value in totals.items()}
+
+    def simulate(self, activity_log: ActivityLog, scenario: Scenario) -> SimulationResult:
+        """Deep-copy, transform, and compare a scenario against the baseline."""
+        self.validate_scenario(scenario)
+        baseline, baseline_categories = self._total_and_categories(activity_log)
+        transformed = self._apply_scenario(activity_log, scenario)
+        simulated, simulated_categories = self._total_and_categories(transformed)
+
+        potential_savings = round(baseline - simulated, 4)
+        savings_percent = round((potential_savings / baseline * 100.0) if baseline != 0 else 0.0, 4)
+        return SimulationResult(
+            scenario_name=scenario.name,
+            baseline_co2e_kg=baseline,
+            simulated_co2e_kg=simulated,
+            potential_savings_kg=potential_savings,
+            savings_percent=savings_percent,
+            baseline_by_category=baseline_categories,
+            simulated_by_category=simulated_categories,
+        )
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\services\__init__.py ====================
+
+"""Business service implementations for EcoTrack."""
+
+from .analytics_service import AnalyticsService
+from .emission_service import EmissionService
+from .simulator_service import Scenario, SimulationResult, SimulatorService
+
+__all__ = [
+    "EmissionService",
+    "AnalyticsService",
+    "SimulatorService",
+    "Scenario",
+    "SimulationResult",
+]
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\utils\exceptions.py ====================
+
+"""Custom exceptions used throughout EcoTrack."""
+
+
+class EcoTrackError(Exception):
+    """Base exception for all EcoTrack-specific errors."""
+
+
+class InvalidInputError(EcoTrackError, ValueError):
+    """Raised when user-provided activity data is invalid."""
+
+
+class FactorNotFoundError(EcoTrackError):
+    """Raised when an emission factor cannot be found."""
+
+
+class DatabaseError(EcoTrackError):
+    """Wrap low-level sqlite3 failures in an EcoTrack-specific exception."""
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\utils\factor_loader.py ====================
+
+"""Loading and access helpers for emission factors."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .exceptions import FactorNotFoundError
+
+
+class EmissionFactors:
+    """Load emission factors from the configuration JSON file."""
+
+    def __init__(self, config_path: str | Path | None = None) -> None:
+        """Initialize the loader and load factor data."""
+        if config_path is None:
+            config_path = Path(__file__).resolve().parents[2] / "config" / "emission_factors.json"
+        self.config_path = Path(config_path)
+        with self.config_path.open("r", encoding="utf-8") as factor_file:
+            self._data: dict[str, Any] = json.load(factor_file)
+
+    @property
+    def version(self) -> str:
+        """Return the loaded factor configuration version."""
+        version = self._data.get("version")
+        if not isinstance(version, str):
+            return "unknown"
+        return version
+
+    def get_factor_metadata(self, category: str, item: str) -> dict[str, Any]:
+        """Return full factor metadata while preserving get_factor behavior."""
+        factor = self.get_factor(category, item)
+        if not isinstance(factor, dict):
+            return {"value": factor}
+        return factor
+
+    def is_verified(self, category: str, item: str) -> bool:
+        """Return whether a factor entry is marked as verified."""
+        metadata = self.get_factor_metadata(category, item)
+        return metadata.get("verified") is True
+
+    def get_category_items(self, category: str) -> list[str]:
+        """Return ordered item names available for a category."""
+        category_data = self._data.get(category)
+        if not isinstance(category_data, dict):
+            return []
+        return list(category_data.keys())
+
+    def get_factor(self, category: str, item: str) -> dict[str, Any]:
+        """Return a factor entry or raise FactorNotFoundError when absent."""
+        category_data = self._data.get(category)
+        if not isinstance(category_data, dict):
+            raise FactorNotFoundError(f"Emission factor not found: {category}/{item}")
+        if item in category_data:
+            return category_data[item]
+        if category == "electricity":
+            matching_item = next(
+                (key for key in category_data if key.casefold() == item.casefold()),
+                None,
+            )
+            if matching_item is not None:
+                return category_data[matching_item]
+        raise FactorNotFoundError(f"Emission factor not found: {category}/{item}")
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\utils\validators.py ====================
+
+"""Shared validation helpers for activity models."""
+
+from datetime import date, datetime
+from numbers import Real
+
+from .exceptions import InvalidInputError
+
+
+def validate_quantity(value: object) -> float:
+    """Validate and return a non-negative numeric quantity."""
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise InvalidInputError("Quantity must be a non-negative number")
+    numeric_value = float(value)
+    if numeric_value < 0:
+        raise InvalidInputError("Quantity must be a non-negative number")
+    return numeric_value
+
+
+def validate_date(value: object) -> date:
+    """Validate and return a date, accepting date objects or ISO strings."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError as exc:
+            raise InvalidInputError("Activity date must be a valid ISO date") from exc
+    raise InvalidInputError("Activity date must be a valid date")
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\utils\__init__.py ====================
+
+"""EcoTrack utility helpers."""
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\web\routes.py ====================
+
+"""Thin Flask controllers for EcoTrack profiles and activity logging."""
+
+from datetime import date
+
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+
+from ..models.electricity import ElectricityActivity
+from ..models.food import FoodActivity
+from ..models.transport import TransportActivity
+from ..models.user import User
+from ..models.waste import WasteActivity
+from ..services.simulator_service import Scenario
+from ..utils.exceptions import EcoTrackError
+
+web_routes = Blueprint("web", __name__)
+
+
+def _extensions():
+    """Return application repositories and services from app extensions."""
+    from flask import current_app
+
+    return current_app.extensions
+
+
+def _active_user():
+    """Resolve the active user, or return None if no valid session profile exists."""
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+    return _extensions()["user_repository"].get_by_id(int(user_id))
+
+
+@web_routes.route("/", methods=["GET"])
+def index():
+    """Display the active user's logged activity summary."""
+    extensions = _extensions()
+    user_repository = extensions["user_repository"]
+    users = user_repository.get_all()
+    if not users:
+        return redirect("/profiles")
+
+    active_user = _active_user()
+    if active_user is None:
+        active_user = users[0]
+        session["user_id"] = active_user.user_id
+
+    records = extensions["activity_repository"].get_by_user(active_user.user_id)
+    activities = [record["activity"] for record in records]
+    total = extensions["emission_service"].calculate_total_emission(activities)
+    requested_date = request.args.get("date")
+    selected_date = date.today()
+    if "date" in request.args:
+        try:
+            parsed_date = date.fromisoformat(requested_date)
+            if parsed_date.isoformat() != requested_date:
+                raise ValueError
+            selected_date = parsed_date
+        except ValueError:
+            flash("Invalid date. Showing today's activity summary.", "warning")
+
+    daily_summary = extensions["analytics_service"].build_dashboard_summary(
+        records,
+        period="daily",
+        reference_date=selected_date,
+    )
+    return render_template(
+        "index.html",
+        activity_records=records,
+        activity_count=len(records),
+        total_emissions=total,
+        selected_date=selected_date.isoformat(),
+        daily_summary=daily_summary,
+    )
+
+
+@web_routes.route("/profiles", methods=["GET", "POST"])
+def profiles():
+    """List profiles and create a new profile."""
+    extensions = _extensions()
+    user_repository = extensions["user_repository"]
+
+    if request.method == "POST":
+        try:
+            user = User(
+                name=request.form.get("name", ""),
+                hostel_or_city=request.form.get("hostel_or_city", ""),
+            )
+            user_repository.create(user)
+            session["user_id"] = user.user_id
+            flash("Profile created successfully.", "success")
+            return redirect("/")
+        except EcoTrackError as exc:
+            flash(str(exc), "error")
+
+    return render_template("profiles.html", profiles=user_repository.get_all())
+
+
+@web_routes.route("/profiles/select/<int:user_id>", methods=["POST"])
+def select_profile(user_id: int):
+    """Switch the active user profile."""
+    user = _extensions()["user_repository"].get_by_id(user_id)
+    if user is None:
+        flash("Profile not found.", "error")
+        return redirect("/profiles")
+    session["user_id"] = user.user_id
+    flash(f"Switched to {user.name}.", "success")
+    return redirect("/")
+
+
+@web_routes.route("/profiles/<int:user_id>/delete", methods=["POST"])
+def delete_profile(user_id: int):
+    """Delete a profile and clear the session if it was active."""
+    deleted = _extensions()["user_repository"].delete(user_id)
+    if session.get("user_id") == user_id:
+        session.pop("user_id", None)
+    if deleted:
+        flash("Profile deleted.", "success")
+    else:
+        flash("Profile not found.", "error")
+    return redirect("/profiles")
+
+
+@web_routes.route("/log", methods=["GET", "POST"])
+def log_activity():
+    """Display and process the activity logging form."""
+    extensions = _extensions()
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile before logging activity.", "error")
+        return redirect("/profiles")
+
+    factors = extensions["emission_factors"]
+    units = {
+        "transport": "km",
+        "electricity": "kWh",
+        "food": "serving",
+        "waste": "kg",
+    }
+    factor_metadata = {}
+    for category, unit in units.items():
+        factor_metadata[category] = [
+            {
+                "item": item,
+                "unit": factors.get_factor_metadata(category, item).get("unit", unit),
+                "quantity_unit": unit,
+                "value": float(factors.get_factor_metadata(category, item)["value"]),
+            }
+            for item in factors.get_category_items(category)
+        ]
+
+    if request.method == "POST":
+        categories = request.form.getlist("category")
+        items = request.form.getlist("item")
+        quantities = request.form.getlist("quantity")
+        notes_list = request.form.getlist("notes")
+        activity_date = request.form.get("activity_date", "")
+        activities = []
+
+        for index, raw_category in enumerate(categories):
+            row_number = index + 1
+            try:
+                category = raw_category.strip().lower()
+                item = items[index] if index < len(items) else ""
+                quantity_text = quantities[index] if index < len(quantities) else ""
+                notes = notes_list[index] if index < len(notes_list) else ""
+
+                # Accept the previous single-entry form while the page uses the
+                # shared category/item/quantity field names.
+                if len(categories) == 1 and not item and not quantity_text:
+                    legacy_fields = {
+                        "transport": ("mode", "distance_km"),
+                        "electricity": ("", "units_kwh"),
+                        "food": ("food_item", "servings"),
+                        "waste": ("waste_type", "weight_kg"),
+                    }
+                    if category in legacy_fields:
+                        legacy_item, legacy_quantity = legacy_fields[category]
+                        item = request.form.get(legacy_item, "") if legacy_item else ""
+                        quantity_text = request.form.get(legacy_quantity, "")
+
+                quantity = float(quantity_text)
+                if category == "transport":
+                    activity = TransportActivity(
+                        activity_date=activity_date,
+                        mode=item,
+                        distance_km=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                elif category == "electricity":
+                    activity = ElectricityActivity(
+                        activity_date=activity_date,
+                        units_kwh=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                elif category == "food":
+                    activity = FoodActivity(
+                        activity_date=activity_date,
+                        food_item=item,
+                        servings=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                elif category == "waste":
+                    activity = WasteActivity(
+                        activity_date=activity_date,
+                        waste_type=item,
+                        weight_kg=quantity,
+                        notes=notes,
+                        user_id=active_user.user_id,
+                    )
+                else:
+                    raise EcoTrackError("Please select a valid activity category.")
+                activities.append(activity)
+            except (ValueError, EcoTrackError) as exc:
+                flash(f"Row {row_number}: {exc}", "error")
+                break
+        else:
+            if not activities:
+                flash("Add at least one activity before saving.", "error")
+            else:
+                emission_service = extensions["emission_service"]
+                emissions = []
+                for index, activity in enumerate(activities):
+                    try:
+                        emissions.append(
+                            emission_service.calculate_activity_emission(activity)
+                        )
+                    except (ValueError, EcoTrackError) as exc:
+                        flash(f"Row {index + 1}: {exc}", "error")
+                        break
+                else:
+                    repository = extensions["activity_repository"]
+                    for activity, co2e_kg in zip(activities, emissions):
+                        repository.add(
+                            activity,
+                            co2e_kg,
+                            emission_service.factor_version,
+                        )
+                    combined_emissions = sum(emissions)
+                    flash(
+                        f"Logged {len(activities)} activities for {activity_date}. "
+                        f"Combined estimated CO2e: {combined_emissions:.4f} kg.",
+                        "success",
+                    )
+                    return redirect(url_for("web.index", date=activity_date))
+
+    return render_template(
+        "log_activity.html",
+        factor_metadata=factor_metadata,
+        selected_activity_date=request.args.get("date") or date.today().isoformat(),
+    )
+
+
+@web_routes.route("/activities/<int:activity_id>/delete", methods=["POST"])
+def delete_activity(activity_id: int):
+    """Delete one activity and return to the summary."""
+    deleted = _extensions()["activity_repository"].delete(activity_id)
+    if deleted:
+        flash("Activity deleted.", "success")
+    else:
+        flash("Activity not found.", "error")
+    return redirect("/")
+
+
+@web_routes.route("/dashboard", methods=["GET"])
+def dashboard():
+    """Render period-filtered analytics for the active profile."""
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile before viewing analytics.", "error")
+        return redirect("/profiles")
+
+    extensions = _extensions()
+    period = request.args.get("period", "weekly").strip().lower()
+    try:
+        records = extensions["activity_repository"].get_by_user(active_user.user_id)
+        summary = extensions["analytics_service"].build_dashboard_summary(records, period)
+    except EcoTrackError as exc:
+        flash(str(exc), "error")
+        period = "weekly"
+        summary = extensions["analytics_service"].build_dashboard_summary(records, period)
+
+    return render_template("dashboard.html", summary=summary, period=period)
+
+
+@web_routes.route("/simulator", methods=["GET", "POST"])
+def simulator():
+    """Run presets or custom what-if scenarios on an isolated copy."""
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile before opening the simulator.", "error")
+        return redirect("/profiles")
+
+    extensions = _extensions()
+    simulator_service = extensions["simulator_service"]
+    factors = extensions["emission_factors"]
+    activity_log = extensions["activity_repository"].get_user_activity_log(active_user.user_id)
+    presets = simulator_service.get_preset_scenarios()
+    factor_options = {
+        category: factors.get_category_items(category)
+        for category in ("transport", "electricity", "food", "waste")
+    }
+
+    result = None
+    if request.method == "POST":
+        try:
+            if request.form.get("preset_index"):
+                preset_index = int(request.form["preset_index"])
+                if preset_index < 0 or preset_index >= len(presets):
+                    raise EcoTrackError("Please select a valid preset scenario.")
+                scenario = presets[preset_index]
+            else:
+                category = request.form.get("category", "").strip().lower()
+                action_type = request.form.get("action_type", "").strip().lower()
+                reduction_text = request.form.get("reduction_percent", "0")
+                scenario = Scenario(
+                    name=request.form.get("name", "Custom scenario").strip() or "Custom scenario",
+                    category=category,
+                    action_type=action_type,
+                    from_item=request.form.get("from_item") or None,
+                    to_item=request.form.get("to_item") or None,
+                    reduction_percent=float(reduction_text),
+                )
+            result = simulator_service.simulate(activity_log, scenario)
+        except (ValueError, EcoTrackError) as exc:
+            flash(str(exc), "error")
+    else:
+        if presets:
+            result = simulator_service.simulate(activity_log, presets[0])
+
+    return render_template(
+        "simulator.html",
+        result=result,
+        presets=presets,
+        factor_options=factor_options,
+    )
+
+==================== C:\Users\Aryan Bhardwaj\Desktop\ECO TRACK\ecotrack\web\__init__.py ====================
+
+"""Flask application factory for EcoTrack's web shell."""
+
+from flask import Flask, session
+
+from ..repositories.activity_repository import ActivityRepository
+from ..repositories.database import DatabaseManager
+from ..repositories.user_repository import UserRepository
+from ..services.analytics_service import AnalyticsService
+from ..services.emission_service import EmissionService
+from ..services.simulator_service import SimulatorService
+from ..utils.factor_loader import EmissionFactors
+
+
+def create_app(
+    db_path: str = "data/ecotrack.db",
+    factors_path: str = "config/emission_factors.json",
+) -> Flask:
+    """Create and configure the Flask application and repository dependencies."""
+    app = Flask(__name__)
+    app.secret_key = "ecotrack-dev-secret"
+
+    db_manager = DatabaseManager(db_path)
+    app.extensions["db_manager"] = db_manager
+    app.extensions["user_repository"] = UserRepository(db_manager)
+    app.extensions["activity_repository"] = ActivityRepository(db_manager)
+    app.extensions["emission_factors"] = EmissionFactors(factors_path)
+    app.extensions["emission_service"] = EmissionService(
+        app.extensions["emission_factors"]
+    )
+    app.extensions["analytics_service"] = AnalyticsService()
+    app.extensions["simulator_service"] = SimulatorService(
+        app.extensions["emission_service"]
+    )
+
+    @app.context_processor
+    def inject_layout_context() -> dict:
+        """Expose active profile and factor status to every template."""
+        user_repository = app.extensions["user_repository"]
+        factors = app.extensions["emission_factors"]
+        all_users = user_repository.get_all()
+        active_user = None
+        user_id = session.get("user_id")
+        if user_id is not None:
+            active_user = user_repository.get_by_id(int(user_id))
+        verified_categories = [
+            factor_item
+            for category in ("transport", "electricity", "food", "waste")
+            for factor_item in factors.get_category_items(category)
+            if factors.is_verified(category, factor_item)
+        ]
+        return {
+            "active_user": active_user,
+            "all_users": all_users,
+            "factor_version": factors.version,
+            "unverified_placeholders_active": not verified_categories,
+        }
+
+    from .routes import web_routes
+
+    app.register_blueprint(web_routes)
+    return app
