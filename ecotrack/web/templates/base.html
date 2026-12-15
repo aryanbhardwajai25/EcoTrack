@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}EcoTrack{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -13,11 +16,11 @@
       <span>EcoTrack</span>
     </a>
     <nav class="nav-links" aria-label="Primary navigation">
-      <a href="{{ url_for('web.index') }}">Activity Log</a>
-      <a href="{{ url_for('web.log_activity') }}">Log Activity</a>
-      <a href="{{ url_for('web.profiles') }}">Profiles</a>
-      <a href="{{ url_for('web.dashboard') }}">Dashboard</a>
-      <a href="{{ url_for('web.simulator') }}">What-If Simulator</a>
+      <a class="{% if request.endpoint == 'web.index' %}active{% endif %}" href="{{ url_for('web.index') }}">Activity Log</a>
+      <a class="{% if request.endpoint == 'web.log_activity' %}active{% endif %}" href="{{ url_for('web.log_activity') }}">Log Activity</a>
+      <a class="{% if request.endpoint in ('web.profiles', 'web.select_profile', 'web.delete_profile') %}active{% endif %}" href="{{ url_for('web.profiles') }}">Profiles</a>
+      <a class="{% if request.endpoint == 'web.dashboard' %}active{% endif %}" href="{{ url_for('web.dashboard') }}">Dashboard</a>
+      <a class="{% if request.endpoint == 'web.simulator' %}active{% endif %}" href="{{ url_for('web.simulator') }}">What-If Simulator</a>
     </nav>
     <div class="profile-pill">
       {% if active_user %}

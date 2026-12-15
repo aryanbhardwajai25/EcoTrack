@@ -67,15 +67,15 @@
 <section class="comparison-grid">
   <article class="comparison-card">
     <span>Estimated Baseline CO2e (kg)</span>
-    <strong>{{ "%.4f"|format(result.baseline_co2e_kg) }}</strong>
+    <strong class="co2e-value">{{ "%.2f"|format(result.baseline_co2e_kg) }}</strong>
   </article>
   <article class="comparison-card">
     <span>Simulated CO2e (kg)</span>
-    <strong>{{ "%.4f"|format(result.simulated_co2e_kg) }}</strong>
+    <strong class="co2e-value">{{ "%.2f"|format(result.simulated_co2e_kg) }}</strong>
   </article>
   <article class="comparison-card savings">
     <span>Potential Savings (kg &amp; %)</span>
-    <strong>{{ "%.4f"|format(result.potential_savings_kg) }} kg</strong>
+    <strong class="co2e-value">{{ "%.2f"|format(result.potential_savings_kg) }} kg</strong>
     <small>{{ "%.2f"|format(result.savings_percent) }}%</small>
   </article>
 </section>
@@ -96,8 +96,8 @@
     data: {
       labels: categories.map(label => label.replace('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())),
       datasets: [
-        { label: 'Baseline', data: categories.map(category => baseline[category] || 0), backgroundColor: '#d0bfa8', borderRadius: 4 },
-        { label: 'Simulated', data: categories.map(category => simulated[category] || 0), backgroundColor: '#1f4d36', borderRadius: 4 }
+        { label: 'Baseline', data: categories.map(category => baseline[category] || 0), backgroundColor: '#91a59a', borderRadius: 4 },
+        { label: 'Simulated', data: categories.map(category => simulated[category] || 0), backgroundColor: '#0B1911', borderRadius: 4 }
       ]
     },
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }

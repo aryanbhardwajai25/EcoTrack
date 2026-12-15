@@ -18,12 +18,12 @@
 <section class="kpi-grid">
   <article class="kpi-card">
     <span>Total Estimated CO2e</span>
-    <strong>{{ "%.4f"|format(summary.total_co2e_kg) }}</strong>
+    <strong class="co2e-value">{{ "%.2f"|format(summary.total_co2e_kg) }}</strong>
     <small>kg CO2e</small>
   </article>
   <article class="kpi-card">
     <span>Daily Average</span>
-    <strong>{{ "%.4f"|format(summary.daily_average_kg) }}</strong>
+    <strong class="co2e-value">{{ "%.2f"|format(summary.daily_average_kg) }}</strong>
     <small>kg CO2e / day</small>
   </article>
   <article class="kpi-card">
@@ -93,7 +93,7 @@
       type: 'doughnut',
       data: {
         labels: Object.keys(breakdown).map(label => label.replace('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())),
-        datasets: [{ data: Object.values(breakdown), backgroundColor: ['#1f4d36', '#b7893b', '#79a082', '#d0bfa8'] }]
+        datasets: [{ data: Object.values(breakdown), backgroundColor: ['#0B1911', '#C8F169', '#385044', '#91a59a'] }]
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
     });
@@ -104,7 +104,7 @@
       type: 'bar',
       data: {
         labels: trend.map(item => item.date),
-        datasets: [{ label: 'CO2e (kg)', data: trend.map(item => item.co2e_kg), backgroundColor: '#1f4d36', borderRadius: 4 }]
+        datasets: [{ label: 'CO2e (kg)', data: trend.map(item => item.co2e_kg), backgroundColor: '#0B1911', borderRadius: 4 }]
       },
       options: {
         responsive: true,
