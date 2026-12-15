@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}EcoTrack{% endblock %}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <script defer src="{{ url_for('static', filename='js/accessibility.js') }}"></script>
 </head>
 <body>
   <header class="topbar">
@@ -16,28 +16,33 @@
       <span>EcoTrack</span>
     </a>
     <nav class="nav-links" aria-label="Primary navigation">
-      <a class="{% if request.endpoint == 'web.index' %}active{% endif %}" href="{{ url_for('web.index') }}">Activity Log</a>
-      <a class="{% if request.endpoint == 'web.log_activity' %}active{% endif %}" href="{{ url_for('web.log_activity') }}">Log Activity</a>
-      <a class="{% if request.endpoint in ('web.profiles', 'web.select_profile', 'web.delete_profile') %}active{% endif %}" href="{{ url_for('web.profiles') }}">Profiles</a>
-      <a class="{% if request.endpoint == 'web.dashboard' %}active{% endif %}" href="{{ url_for('web.dashboard') }}">Dashboard</a>
-      <a class="{% if request.endpoint == 'web.simulator' %}active{% endif %}" href="{{ url_for('web.simulator') }}">What-If Simulator</a>
+      <a href="{{ url_for('web.index') }}" {% if request.endpoint == 'web.index' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{{ url_for('web.log_activity') }}" {% if request.endpoint == 'web.log_activity' %}aria-current="page"{% endif %}>Log</a>
+      <a href="{{ url_for('web.dashboard') }}" {% if request.endpoint == 'web.dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+      <a href="{{ url_for('web.simulator') }}" {% if request.endpoint == 'web.simulator' %}aria-current="page"{% endif %}>What-if</a>
+      <a href="{{ url_for('web.challenges') }}" {% if request.endpoint == 'web.challenges' %}aria-current="page"{% endif %}>Challenges</a>
+      <a href="{{ url_for('web.profiles') }}" {% if request.endpoint in ('web.profiles', 'web.edit_profile') %}aria-current="page"{% endif %}>Profile</a>
     </nav>
     <div class="profile-pill">
       {% if active_user %}
         <span class="profile-dot"></span>
-        {{ active_user.name }}
+        <label class="visually-hidden" for="profile-switcher">Active profile</label>
+        <select id="profile-switcher" onchange="if(this.value) window.location=this.value">
+          {% for profile in all_users %}<option value="{{ url_for('web.select_profile', user_id=profile.user_id) }}" {% if profile.user_id == active_user.user_id %}selected{% endif %}>{{ profile.name }}</option>{% endfor %}
+        </select>
       {% else %}
         No active profile
       {% endif %}
     </div>
+    {% if active_user %}<a class="score-pill" href="{{ url_for('web.dashboard') }}" aria-label="Eco Score {{ eco_score }}">Eco Score <strong>{{ eco_score }}</strong></a>{% endif %}
   </header>
 
   <main class="page-shell">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        <div class="flash-stack" aria-live="polite">
+        <div class="flash-stack" aria-live="polite" aria-atomic="false">
           {% for category, message in messages %}
-            <div class="flash {{ category }}">{{ message }}</div>
+            <div class="toast {{ category }}" role="status"><span>{{ message }}</span><button type="button" class="toast-dismiss" aria-label="Dismiss notification">×</button></div>
           {% endfor %}
         </div>
       {% endif %}
@@ -53,5 +58,14 @@
       One or more factors may not be verified; review factor metadata before relying on estimates.
     {% endif %}
   </footer>
+  <nav class="mobile-tabs" aria-label="Mobile navigation">
+    <a href="{{ url_for('web.index') }}" {% if request.endpoint == 'web.index' %}aria-current="page"{% endif %}>Home</a>
+    <a href="{{ url_for('web.log_activity') }}" {% if request.endpoint == 'web.log_activity' %}aria-current="page"{% endif %}>Log</a>
+    <a href="{{ url_for('web.dashboard') }}" {% if request.endpoint == 'web.dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+    <a href="{{ url_for('web.simulator') }}" {% if request.endpoint == 'web.simulator' %}aria-current="page"{% endif %}>What-if</a>
+    <a href="{{ url_for('web.challenges') }}" {% if request.endpoint == 'web.challenges' %}aria-current="page"{% endif %}>Challenges</a>
+    <a href="{{ url_for('web.profiles') }}" {% if request.endpoint in ('web.profiles', 'web.edit_profile') %}aria-current="page"{% endif %}>Profile</a>
+  </nav>
+  <script>document.querySelectorAll('.toast-dismiss').forEach(button => button.addEventListener('click', () => button.closest('.toast').remove()));</script>
 </body>
 </html>

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Transport trip · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Interactive trip</p><h1>Transport</h1><p>Choose how you travelled and estimate your trip.</p></div><a class="button secondary" href="{{ url_for('web.log_activity') }}">Daily log</a></section>
+<section class="transport-scene panel" aria-label="Transport trip builder">
+  <div id="vehicle-picker" class="vehicle-picker" aria-label="Choose a vehicle"></div>
+  <div class="road-viewport"><svg id="road-scene" viewBox="0 0 1000 300" role="img" aria-label="A vehicle travelling along a road"><rect width="1000" height="300" fill="#dceee2"/><path d="M0 210 Q500 170 1000 210 L1000 300 L0 300Z" fill="#394945"/><path d="M0 252 Q500 212 1000 252" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="42 30"/><g id="trip-cloud" class="trip-cloud"><ellipse cx="140" cy="150" rx="62" ry="28"/><ellipse cx="190" cy="142" rx="45" ry="36"/><text id="cloud-value" x="162" y="153">0.000 kg</text></g><g id="vehicle" class="vehicle" transform="translate(90 150)"><text id="vehicle-icon" x="0" y="0">🚶</text></g></svg></div>
+  <div class="distance-control"><label for="distance-slider">Trip distance <output id="distance-output">10</output> km</label><input id="distance-slider" type="range" min="0" max="100" value="10"><label class="visually-hidden" for="distance-input">Trip distance in kilometres</label><input id="distance-input" type="number" min="0" max="100" step="0.1" value="10"></div>
+  <p id="estimate-status" role="status" aria-live="polite">Choose a travel mode to get started.</p><button id="transport-retry" type="button" class="button secondary" hidden>Retry</button>
+  <section class="comparison-strip" aria-label="Compare this trip"><h2>Compare the same trip</h2><div id="comparison-options"></div></section>
+  <label for="trip-date">Trip date</label><input id="trip-date" type="date">
+  <button id="save-trip" class="button primary" type="button" disabled>Save trip</button>
+</section>
+<script src="{{ url_for('static', filename='js/scenes/transport.js') }}" defer></script>
+{% endblock %}

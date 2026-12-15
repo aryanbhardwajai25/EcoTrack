@@ -9,18 +9,26 @@
 </section>
 
 <div class="profile-layout">
-  <form class="panel create-profile" method="post" action="{{ url_for('web.profiles') }}">
-    <h2>Create profile</h2>
-    <label>
+  <form class="panel create-profile onboarding" method="post" action="{{ url_for('web.profiles') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h2>Create your profile</h2>
+    <ol class="onboarding-progress" aria-label="Profile setup progress"><li class="current">1. You</li><li>2. Place</li><li>3. Preferences</li></ol>
+    <section class="onboarding-step current" data-step="1"><p>Let’s set up your footprint tracker.</p><label>
       Name
       <input type="text" name="name" required>
-    </label>
-    <label>
+    </label><button class="button primary next-step" type="button">Continue</button></section>
+    <section class="onboarding-step" data-step="2"><label>
       Hostel or city
       <input type="text" name="hostel_or_city" required>
-    </label>
-    <button class="button primary" type="submit">Create Profile</button>
+    </label><button class="button secondary previous-step" type="button">Back</button><button class="button primary next-step" type="button">Continue</button></section>
+    <section class="onboarding-step" data-step="3"><p>These preferences help describe your lifestyle.</p><label>Diet<select name="diet_type"><option value="veg">Vegetarian</option><option value="non-veg">Non-vegetarian</option><option value="mixed" selected>Mixed</option></select></label><label>Home type<select name="home_type"><option value="hostel" selected>Hostel</option><option value="home">Home</option></select></label><button class="button secondary previous-step" type="button">Back</button><button class="button primary" type="submit">Create Profile</button></section>
   </form>
+  <script>
+    const form = document.querySelector('.onboarding'); const steps = [...form.querySelectorAll('.onboarding-step')]; const markers = [...form.querySelectorAll('.onboarding-progress li')];
+    function showStep(n) { steps.forEach((step, i) => { step.hidden = i !== n; markers[i].classList.toggle('current', i === n); markers[i].setAttribute('aria-current', i === n ? 'step' : 'false'); }); if (n === 2) form.classList.add('welcome-ready'); }
+    form.querySelectorAll('.next-step').forEach(b => b.addEventListener('click', () => { const input = steps[steps.findIndex(s => !s.hidden)].querySelector('input[required]'); if (input && !input.reportValidity()) return; showStep(Math.min(2, steps.findIndex(s => !s.hidden) + 1)); }));
+    form.querySelectorAll('.previous-step').forEach(b => b.addEventListener('click', () => showStep(Math.max(0, steps.findIndex(s => !s.hidden) - 1)))); showStep(0);
+  </script>
 
   <div class="profile-grid">
     {% for profile in profiles %}
@@ -31,10 +39,13 @@
           <p>{{ profile.hostel_or_city }}</p>
         </div>
         <div class="card-actions">
+          <a class="button secondary" href="{{ url_for('web.edit_profile', user_id=profile.user_id) }}">Edit</a>
           <form method="post" action="{{ url_for('web.select_profile', user_id=profile.user_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="button secondary" type="submit">Switch Active</button>
           </form>
           <form method="post" action="{{ url_for('web.delete_profile', user_id=profile.user_id) }}" onsubmit="return confirm('Delete this profile and all its activities?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="button danger" type="submit">Delete</button>
           </form>
         </div>

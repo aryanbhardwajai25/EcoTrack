@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Electricity · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Room energy</p><h1>Electricity</h1><p>Tap what you used today and estimate your room’s energy.</p></div><a class="button secondary" href="{{ url_for('web.log_activity') }}">Daily log</a></section>
+<section class="panel electricity-scene">
+  <div class="energy-tabs" role="tablist" aria-label="Electricity entry method"><button type="button" role="tab" aria-selected="true" data-tab="appliances">Appliances</button><button type="button" role="tab" aria-selected="false" data-tab="meter">Meter reading</button></div>
+  <section id="appliance-panel" role="tabpanel"><div class="room-viewport"><svg viewBox="0 0 800 380" role="img" aria-label="Hostel room with selectable appliances"><rect width="800" height="380" rx="18" fill="#e8f2e8"/><path d="M0 285H800V380H0Z" fill="#d7c9ad"/><rect x="40" y="45" width="180" height="130" rx="8" fill="#b8dedc" stroke="#567a70" stroke-width="8"/><path d="M130 45V175M40 110H220" stroke="#fff" stroke-width="8"/><rect x="300" y="235" width="210" height="18" rx="5" fill="#785b41"/><path d="M330 253v67m150-67v67" stroke="#785b41" stroke-width="10"/><rect x="580" y="165" width="150" height="120" rx="12" fill="#c7d8c6"/><text x="655" y="225" text-anchor="middle" font-size="20">BED</text><g id="appliance-svg-points"></g></svg></div><div id="appliance-picker" class="appliance-grid">{% for key, appliance in appliances.items() %}<button class="appliance-card" type="button" data-key="{{ key }}" data-watts="{{ appliance.watts }}" aria-pressed="false"><span aria-hidden="true">{{ appliance.icon }}</span><strong>{{ appliance.label }}</strong><small>{{ appliance.watts }} W</small></button>{% endfor %}</div><div id="hours-controls" class="hours-grid"></div></section>
+  <section id="meter-panel" role="tabpanel" hidden><label for="meter-units">Units used (kWh)<input id="meter-units" type="number" min="0" step="0.01" value="0"></label></section>
+  <section class="meter-card" aria-live="polite" aria-atomic="true"><div class="bulb" id="bulb-meter" aria-hidden="true">💡</div><div><p>Energy used today</p><strong><span id="kwh-total">0.00</span> kWh</strong><p id="co2-total" role="status">CO₂ estimate loading…</p><button id="electricity-retry" type="button" class="button secondary" hidden>Retry estimate</button></div></section>
+  <label for="electricity-date">Activity date<input id="electricity-date" type="date"></label>
+  <button id="save-electricity" type="button" class="button primary">Save electricity</button>
+</section>
+<script>window.appliances = {{ appliances|tojson }};</script><script src="{{ url_for('static', filename='js/scenes/electricity.js') }}" defer></script>
+{% endblock %}

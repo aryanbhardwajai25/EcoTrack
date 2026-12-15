@@ -23,6 +23,10 @@ class EmissionService:
         """Calculate one activity emission polymorphically and round it."""
         return round(float(activity.calculate_emission(self._factors)), 4)
 
+    def get_category_items(self, category: str) -> list[str]:
+        """Expose configured factor items without leaking the loader."""
+        return self._factors.get_category_items(category)
+
     def _factor_item(self, activity: Activity) -> str:
         """Resolve the factor item from serialized activity fields."""
         data = activity.to_dict()

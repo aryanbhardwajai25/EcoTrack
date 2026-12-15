@@ -26,6 +26,13 @@ class Scenario:
 
 
 @dataclass
+class CompositeScenario:
+    """A named set of independent changes applied together."""
+    name: str
+    scenarios: list[Scenario]
+
+
+@dataclass
 class SimulationResult:
     """Hold baseline and simulated emissions for one scenario."""
 
@@ -36,6 +43,7 @@ class SimulationResult:
     savings_percent: float
     baseline_by_category: dict[str, float]
     simulated_by_category: dict[str, float]
+    factor_version: str = "unknown"
 
 
 class SimulatorService:
@@ -61,11 +69,9 @@ class SimulatorService:
 
     def get_preset_scenarios(self) -> list[Scenario]:
         """Return four practical hostel-student presets using configured keys."""
-        factors = getattr(self._emission_service, "_factors", None)
-
-        transport_items = factors.get_category_items("transport") if factors and hasattr(factors, "get_category_items") else ["bike", "bus", "car", "cycling", "train", "walking"]
-        food_items = factors.get_category_items("food") if factors and hasattr(factors, "get_category_items") else ["rice_meal", "dairy", "chicken", "egg", "mutton"]
-        waste_items = factors.get_category_items("waste") if factors and hasattr(factors, "get_category_items") else ["plastic", "paper", "food_waste", "e_waste"]
+        transport_items = self._emission_service.get_category_items("transport")
+        food_items = self._emission_service.get_category_items("food")
+        waste_items = self._emission_service.get_category_items("waste")
 
         car_to = "bus" if "bus" in transport_items else ("cycling" if "cycling" in transport_items else (transport_items[0] if transport_items else "bus"))
         vegetarian_to = "rice_meal" if "rice_meal" in food_items else (food_items[0] if food_items else "rice_meal")
@@ -96,46 +102,65 @@ class SimulatorService:
     def _apply_scenario(self, activity_log: ActivityLog, scenario: Scenario) -> ActivityLog:
         """Transform matching cloned activities according to the scenario."""
         transformed = copy.deepcopy(activity_log)
-        for activity in transformed:
+        updated = ActivityLog()
+        originals = activity_log.get_all()
+        for index, activity in enumerate(transformed):
             if not self._matches_item(activity, scenario.category, scenario.from_item):
+                updated.add(activity)
                 continue
 
             if scenario.action_type == "replace_item":
                 if isinstance(activity, TransportActivity):
-                    activity._mode = scenario.to_item
+                    replacement = activity.with_item(scenario.to_item)
                 elif isinstance(activity, FoodActivity):
-                    activity._food_item = scenario.to_item
+                    replacement = activity.with_item(scenario.to_item)
                 elif isinstance(activity, WasteActivity):
-                    activity._waste_type = scenario.to_item
+                    replacement = activity.with_item(scenario.to_item)
+                else:
+                    replacement = activity
+                updated.add(replacement)
             elif scenario.action_type == "percent_reduction":
-                activity.quantity = activity.quantity * (1.0 - scenario.reduction_percent / 100.0)
-        return transformed
+                updated.add(originals[index].with_quantity(activity.quantity * (1.0 - scenario.reduction_percent / 100.0)))
+        return updated
 
-    def _total_and_categories(self, activity_log: ActivityLog) -> tuple[float, dict[str, float]]:
+    def _total_and_categories(self, activity_log: ActivityLog, stored_records: list[dict] | None = None) -> tuple[float, dict[str, float]]:
         """Calculate total and category emissions for an activity log."""
         totals: dict[str, float] = {}
         total = 0.0
-        for activity in activity_log:
-            emission = self._emission_service.calculate_activity_emission(activity)
+        for index, activity in enumerate(activity_log):
+            emission = (float(stored_records[index]["co2e_kg"]) if stored_records is not None
+                        else self._emission_service.calculate_activity_emission(activity))
             total += emission
             totals[activity.category] = round(totals.get(activity.category, 0.0) + emission, 4)
         return round(total, 4), {key: round(value, 4) for key, value in totals.items()}
 
-    def simulate(self, activity_log: ActivityLog, scenario: Scenario) -> SimulationResult:
-        """Deep-copy, transform, and compare a scenario against the baseline."""
-        self.validate_scenario(scenario)
-        baseline, baseline_categories = self._total_and_categories(activity_log)
-        transformed = self._apply_scenario(activity_log, scenario)
+    def simulate(self, activity_log: ActivityLog, scenario: Scenario, stored_records: list[dict] | None = None) -> SimulationResult:
+        """Compare a scenario; stored-record baselines match dashboard log-time emissions when supplied."""
+        return self.simulate_many(activity_log, [scenario], scenario.name, stored_records)
+
+    def simulate_many(self, activity_log: ActivityLog, scenarios: list[Scenario] | CompositeScenario, name: str = "Combined changes", stored_records: list[dict] | None = None) -> SimulationResult:
+        """Apply multiple validated changes to copies; baseline may use saved log-time emissions."""
+        if isinstance(scenarios, CompositeScenario):
+            name, scenarios = scenarios.name, scenarios.scenarios
+        for scenario in scenarios:
+            self.validate_scenario(scenario)
+        baseline, baseline_categories = self._total_and_categories(activity_log, stored_records)
+        transformed = activity_log
+        for scenario in scenarios:
+            transformed = self._apply_scenario(transformed, scenario)
         simulated, simulated_categories = self._total_and_categories(transformed)
 
         potential_savings = round(baseline - simulated, 4)
         savings_percent = round((potential_savings / baseline * 100.0) if baseline != 0 else 0.0, 4)
+        versions = sorted({record.get("factor_version", "unknown") for record in stored_records or []})
+        factor_version = ", ".join(versions) if versions else self._emission_service.factor_version
         return SimulationResult(
-            scenario_name=scenario.name,
+            scenario_name=name,
             baseline_co2e_kg=baseline,
             simulated_co2e_kg=simulated,
             potential_savings_kg=potential_savings,
             savings_percent=savings_percent,
             baseline_by_category=baseline_categories,
             simulated_by_category=simulated_categories,
+            factor_version=factor_version,
         )

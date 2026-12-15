@@ -18,8 +18,8 @@ class UserRepository:
         """Insert a user and assign the generated primary key."""
         with self.db_manager.get_connection() as connection:
             cursor = connection.execute(
-                "INSERT INTO users (name, hostel_or_city, created_at) VALUES (?, ?, ?)",
-                (user.name, user.hostel_or_city, user.created_at.isoformat()),
+                "INSERT INTO users (name, hostel_or_city, created_at, diet_type, home_type) VALUES (?, ?, ?, ?, ?)",
+                (user.name, user.hostel_or_city, user.created_at.isoformat(), user.diet_type, user.home_type),
             )
             user.user_id = int(cursor.lastrowid)
         return user
@@ -28,7 +28,7 @@ class UserRepository:
         """Retrieve one user by primary key."""
         with self.db_manager.get_connection() as connection:
             row = connection.execute(
-                "SELECT id, name, hostel_or_city, created_at FROM users WHERE id = ?",
+                "SELECT id, name, hostel_or_city, created_at, diet_type, home_type FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
         if row is None:
@@ -39,7 +39,7 @@ class UserRepository:
         """Retrieve all users ordered by primary key."""
         with self.db_manager.get_connection() as connection:
             rows = connection.execute(
-                "SELECT id, name, hostel_or_city, created_at FROM users ORDER BY id"
+                "SELECT id, name, hostel_or_city, created_at, diet_type, home_type FROM users ORDER BY id"
             ).fetchall()
         return [self._row_to_user(row) for row in rows]
 
@@ -49,8 +49,8 @@ class UserRepository:
             raise InvalidInputError("A persisted user_id is required for update")
         with self.db_manager.get_connection() as connection:
             cursor = connection.execute(
-                "UPDATE users SET name = ?, hostel_or_city = ? WHERE id = ?",
-                (user.name, user.hostel_or_city, user.user_id),
+                "UPDATE users SET name = ?, hostel_or_city = ?, diet_type = ?, home_type = ? WHERE id = ?",
+                (user.name, user.hostel_or_city, user.diet_type, user.home_type, user.user_id),
             )
         return cursor.rowcount > 0
 
@@ -68,4 +68,6 @@ class UserRepository:
             name=row["name"],
             hostel_or_city=row["hostel_or_city"],
             created_at=row["created_at"],
+            diet_type=row["diet_type"],
+            home_type=row["home_type"],
         )

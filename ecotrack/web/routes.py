@@ -2,9 +2,10 @@
 
 from datetime import date
 
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 
 from ..models.electricity import ElectricityActivity
+from ..models.activity_factory import ActivityFactory
 from ..models.food import FoodActivity
 from ..models.transport import TransportActivity
 from ..models.user import User
@@ -49,6 +50,7 @@ def index():
     total = extensions["emission_service"].calculate_total_emission(activities)
     requested_date = request.args.get("date")
     selected_date = date.today()
+    invalid_date = False
     if "date" in request.args:
         try:
             parsed_date = date.fromisoformat(requested_date)
@@ -84,13 +86,16 @@ def profiles():
             user = User(
                 name=request.form.get("name", ""),
                 hostel_or_city=request.form.get("hostel_or_city", ""),
+                diet_type=request.form.get("diet_type", "mixed"),
+                home_type=request.form.get("home_type", "hostel"),
             )
             user_repository.create(user)
             session["user_id"] = user.user_id
             flash("Profile created successfully.", "success")
             return redirect("/")
         except EcoTrackError as exc:
-            flash(str(exc), "error")
+            current_app.logger.warning("Profile creation rejected: %s", exc)
+            flash("Please check the details and try again.", "error")
 
     return render_template("profiles.html", profiles=user_repository.get_all())
 
@@ -110,6 +115,8 @@ def select_profile(user_id: int):
 @web_routes.route("/profiles/<int:user_id>/delete", methods=["POST"])
 def delete_profile(user_id: int):
     """Delete a profile and clear the session if it was active."""
+    if session.get("user_id") != user_id:
+        return "Forbidden", 403
     deleted = _extensions()["user_repository"].delete(user_id)
     if session.get("user_id") == user_id:
         session.pop("user_id", None)
@@ -120,14 +127,47 @@ def delete_profile(user_id: int):
     return redirect("/profiles")
 
 
+@web_routes.route("/profiles/<int:user_id>/edit", methods=["GET", "POST"])
+def edit_profile(user_id: int):
+    """Edit profile details and basic preferences through the repository."""
+    repository = _extensions()["user_repository"]
+    user = repository.get_by_id(user_id)
+    if user is None:
+        return "Not found", 404
+    if request.method == "POST":
+        try:
+            user.name = request.form.get("name", "")
+            user.hostel_or_city = request.form.get("hostel_or_city", "")
+            user.diet_type = request.form.get("diet_type", "")
+            user.home_type = request.form.get("home_type", "")
+            repository.update(user)
+            flash("Profile updated.", "success")
+            return redirect("/profiles")
+        except EcoTrackError as exc:
+            flash(str(exc), "error")
+    return render_template("edit_profile.html", profile=user)
+
+
 @web_routes.route("/log", methods=["GET", "POST"])
 def log_activity():
-    """Display and process the activity logging form."""
+    """Show the daily logging hub or process legacy-compatible form posts."""
     extensions = _extensions()
     active_user = _active_user()
     if active_user is None:
         flash("Create or select a profile before logging activity.", "error")
         return redirect("/profiles")
+
+    if request.method == "GET":
+        selected_date = request.args.get("date", date.today().isoformat())
+        try:
+            day = date.fromisoformat(selected_date)
+        except ValueError:
+            day = date.today()
+            selected_date = day.isoformat()
+        records = extensions["activity_repository"].get_by_user(active_user.user_id, start_date=day, end_date=day)
+        done = {record["activity"].category for record in records}
+        total = round(sum(record["co2e_kg"] for record in records), 4)
+        return render_template("log_hub.html", selected_date=selected_date, done_categories=done, today_total=total, activity_count=len(records))
 
     factors = extensions["emission_factors"]
     units = {
@@ -178,43 +218,11 @@ def log_activity():
                         item = request.form.get(legacy_item, "") if legacy_item else ""
                         quantity_text = request.form.get(legacy_quantity, "")
 
-                quantity = float(quantity_text)
-                if category == "transport":
-                    activity = TransportActivity(
-                        activity_date=activity_date,
-                        mode=item,
-                        distance_km=quantity,
-                        notes=notes,
-                        user_id=active_user.user_id,
-                    )
-                elif category == "electricity":
-                    activity = ElectricityActivity(
-                        activity_date=activity_date,
-                        units_kwh=quantity,
-                        notes=notes,
-                        user_id=active_user.user_id,
-                    )
-                elif category == "food":
-                    activity = FoodActivity(
-                        activity_date=activity_date,
-                        food_item=item,
-                        servings=quantity,
-                        notes=notes,
-                        user_id=active_user.user_id,
-                    )
-                elif category == "waste":
-                    activity = WasteActivity(
-                        activity_date=activity_date,
-                        waste_type=item,
-                        weight_kg=quantity,
-                        notes=notes,
-                        user_id=active_user.user_id,
-                    )
-                else:
-                    raise EcoTrackError("Please select a valid activity category.")
+                activity = ActivityFactory.create(category, item, quantity_text, activity_date, notes, active_user.user_id)
                 activities.append(activity)
             except (ValueError, EcoTrackError) as exc:
-                flash(f"Row {row_number}: {exc}", "error")
+                current_app.logger.warning("Activity row %s rejected: %s", row_number, exc)
+                flash(f"Activity {row_number} needs attention. Check the category, item, date, and quantity.", "error")
                 break
         else:
             if not activities:
@@ -238,6 +246,7 @@ def log_activity():
                             co2e_kg,
                             emission_service.factor_version,
                         )
+                    extensions["challenge_service"].update(active_user.user_id, repository.get_by_user(active_user.user_id))
                     combined_emissions = sum(emissions)
                     flash(
                         f"Logged {len(activities)} activities for {activity_date}. "
@@ -253,10 +262,77 @@ def log_activity():
     )
 
 
+@web_routes.route("/log/quick", methods=["GET", "POST"])
+def quick_log_activity():
+    """Fast fallback form, sharing the existing logging implementation."""
+    if request.method == "POST":
+        return log_activity()
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile before logging activity.", "error")
+        return redirect("/profiles")
+    extensions = _extensions()
+    factors = extensions["emission_factors"]
+    units = {"transport": "km", "electricity": "kWh", "food": "serving", "waste": "kg"}
+    factor_metadata = {category: [{"item": item, "unit": factors.get_factor_metadata(category, item).get("unit", unit), "quantity_unit": unit, "value": float(factors.get_factor_metadata(category, item)["value"])} for item in factors.get_category_items(category)] for category, unit in units.items()}
+    return render_template("log_activity.html", factor_metadata=factor_metadata, selected_activity_date=request.args.get("date") or date.today().isoformat())
+
+
+@web_routes.route("/log/transport", methods=["GET"])
+def transport_scene():
+    """Render interactive, API-backed transport logging scene."""
+    if _active_user() is None:
+        flash("Create or select a profile before logging activity.", "error")
+        return redirect("/profiles")
+    return render_template("transport.html")
+
+
+@web_routes.route("/log/electricity", methods=["GET"])
+def electricity_scene():
+    """Render the appliance and meter electricity scene."""
+    if _active_user() is None:
+        flash("Create or select a profile before logging activity.", "error")
+        return redirect("/profiles")
+    import json
+    from pathlib import Path
+    appliance_path = Path(current_app.root_path).parents[1] / "config" / "appliances.json"
+    appliances = json.loads(appliance_path.read_text(encoding="utf-8"))
+    return render_template("electricity.html", appliances=appliances)
+
+
+@web_routes.route("/log/food", methods=["GET"])
+def food_scene():
+    """Render interactive, API-backed meal builder."""
+    if _active_user() is None:
+        flash("Create or select a profile before logging activity.", "error")
+        return redirect("/profiles")
+    return render_template("food.html")
+
+
+@web_routes.route("/log/waste", methods=["GET"])
+def waste_scene():
+    """Render interactive waste sorting and logging scene."""
+    if _active_user() is None:
+        flash("Create or select a profile before logging activity.", "error")
+        return redirect("/profiles")
+    import json
+    from pathlib import Path
+    preset_path = Path(current_app.root_path).parents[1] / "config" / "waste_presets.json"
+    presets = json.loads(preset_path.read_text(encoding="utf-8"))
+    return render_template("waste.html", waste_presets=presets)
+
+
 @web_routes.route("/activities/<int:activity_id>/delete", methods=["POST"])
 def delete_activity(activity_id: int):
     """Delete one activity and return to the summary."""
-    deleted = _extensions()["activity_repository"].delete(activity_id)
+    active_user = _active_user()
+    if active_user is None:
+        return "Forbidden", 403
+    repository = _extensions()["activity_repository"]
+    owned_ids = {record["id"] for record in repository.get_by_user(active_user.user_id)}
+    if activity_id not in owned_ids:
+        return "Forbidden", 403
+    deleted = repository.delete(activity_id)
     if deleted:
         flash("Activity deleted.", "success")
     else:
@@ -279,10 +355,24 @@ def dashboard():
         summary = extensions["analytics_service"].build_dashboard_summary(records, period)
     except EcoTrackError as exc:
         flash(str(exc), "error")
+        records = extensions["activity_repository"].get_by_user(active_user.user_id)
         period = "weekly"
         summary = extensions["analytics_service"].build_dashboard_summary(records, period)
 
-    return render_template("dashboard.html", summary=summary, period=period)
+    eco_score = extensions["eco_score_service"].calculate(records)
+    return render_template("dashboard.html", summary=summary, period=period, eco_score=eco_score)
+
+
+@web_routes.route("/challenges", methods=["GET"])
+def challenges():
+    active_user = _active_user()
+    if active_user is None:
+        flash("Create or select a profile to see your challenges.", "error")
+        return redirect("/profiles")
+    extensions = _extensions()
+    records = extensions["activity_repository"].get_by_user(active_user.user_id)
+    challenge_data = extensions["challenge_service"].update(active_user.user_id, records)
+    return render_template("challenges.html", challenge_data=challenge_data)
 
 
 @web_routes.route("/simulator", methods=["GET", "POST"])
@@ -297,7 +387,12 @@ def simulator():
     simulator_service = extensions["simulator_service"]
     factors = extensions["emission_factors"]
     activity_log = extensions["activity_repository"].get_user_activity_log(active_user.user_id)
+    activity_records = extensions["activity_repository"].get_by_user(active_user.user_id)
     presets = simulator_service.get_preset_scenarios()
+    import json
+    from pathlib import Path
+    impact_path = Path(current_app.root_path).parents[1] / "config" / "impact_equivalents.json"
+    impact_equivalents = json.loads(impact_path.read_text(encoding="utf-8"))
     factor_options = {
         category: factors.get_category_items(category)
         for category in ("transport", "electricity", "food", "waste")
@@ -323,16 +418,19 @@ def simulator():
                     to_item=request.form.get("to_item") or None,
                     reduction_percent=float(reduction_text),
                 )
-            result = simulator_service.simulate(activity_log, scenario)
+            result = simulator_service.simulate(activity_log, scenario, activity_records)
         except (ValueError, EcoTrackError) as exc:
             flash(str(exc), "error")
     else:
         if presets:
-            result = simulator_service.simulate(activity_log, presets[0])
+            result = simulator_service.simulate(activity_log, presets[0], activity_records)
 
     return render_template(
         "simulator.html",
         result=result,
         presets=presets,
         factor_options=factor_options,
+        impact_equivalents=impact_equivalents,
     )
+
+

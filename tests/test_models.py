@@ -70,6 +70,11 @@ def test_negative_quantity_raises(activity_factory: object) -> None:
         activity_factory()
 
 
+def test_electricity_missing_quantity_raises_invalid_input() -> None:
+    with pytest.raises(InvalidInputError, match="Electricity units in kWh are required"):
+        ElectricityActivity("2026-12-09")
+
+
 def test_missing_factor_raises(fake_factors: FakeFactors) -> None:
     """Calculations expose a missing factor through FactorNotFoundError."""
     activity = TransportActivity("2026-12-09", "bus", 10)

@@ -12,7 +12,7 @@
 <section class="summary-grid">
   <article class="summary-card">
     <p>Total estimated CO2e</p>
-    <strong class="co2e-value">{{ "%.2f"|format(total_emissions) }}</strong>
+    <strong>{{ "%.4f"|format(total_emissions) }}</strong>
     <span>kg CO2e</span>
   </article>
   <article class="summary-card">
@@ -37,7 +37,7 @@
     </form>
   </div>
   <p class="daily-total">
-    <strong class="co2e-value">{{ "%.2f"|format(daily_summary.total_co2e_kg) }}</strong> kg CO2e
+    <strong>{{ "%.4f"|format(daily_summary.total_co2e_kg) }}</strong> kg CO2e
     <span>{{ daily_summary.activity_count }} activities</span>
   </p>
   <div class="category-breakdown">
@@ -82,9 +82,8 @@
               <td>{{ activity.notes or '—' }}</td>
               <td>
                 <form method="post" action="{{ url_for('web.delete_activity', activity_id=record.id) }}">
-                  <button class="icon-button" type="submit" title="Delete activity" aria-label="Delete activity">
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m2.5 0-.6 10H6.1L5.5 6m2.8 2.5v5m3.4-5v5"/></svg>
-                  </button>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button class="icon-button" type="submit" title="Delete activity" aria-label="Delete activity"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m2.5 0-.6 10H6.1L5.5 6m2.8 2.5v5m3.4-5v5"/></svg></button>
                 </form>
               </td>
             </tr>
@@ -94,8 +93,9 @@
     </div>
   {% else %}
     <div class="empty-panel">
+      <div class="empty-illustration" aria-hidden="true">🌱</div>
       <h2>No activities logged</h2>
-      <p>Start with one activity to estimate your footprint.</p>
+      <p>Your footprint takes shape with one small entry.</p>
       <a class="button primary" href="{{ url_for('web.log_activity') }}">Log your first activity</a>
     </div>
   {% endif %}

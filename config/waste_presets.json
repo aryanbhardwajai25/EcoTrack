@@ -1,0 +1,6 @@
+{
+  "plastic": {"label": "Plastic bottle", "weight_kg": 0.03},
+  "paper": {"label": "Paper sheet", "weight_kg": 0.005},
+  "food_waste": {"label": "Food scraps", "weight_kg": 0.15},
+  "e_waste": {"label": "Small e-waste", "weight_kg": 0.2}
+}

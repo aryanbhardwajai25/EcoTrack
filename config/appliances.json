@@ -1,0 +1,9 @@
+{
+  "fan": {"label": "Fan", "watts": 60, "icon": "🌀"},
+  "ac": {"label": "Air conditioner", "watts": 1500, "icon": "❄️"},
+  "laptop": {"label": "Laptop", "watts": 65, "icon": "💻"},
+  "phone_charger": {"label": "Phone charger", "watts": 10, "icon": "🔌"},
+  "lights": {"label": "Lights", "watts": 40, "icon": "💡"},
+  "geyser": {"label": "Geyser", "watts": 2000, "icon": "🚿"},
+  "kettle": {"label": "Kettle", "watts": 1800, "icon": "🫖"}
+}

@@ -47,6 +47,9 @@ class TransportActivity(Activity):
         entry = factors.get_factor(self.category, self.mode)
         return self.distance_km * self.factor_value(entry)
 
+    def with_item(self, new_item: str) -> "TransportActivity":
+        return TransportActivity(self.activity_date, new_item, self.quantity, self.notes, self.user_id)
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize the transport-specific fields."""
         data = super().to_dict()

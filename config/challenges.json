@@ -1,0 +1,9 @@
+{
+  "week_start_day": "monday",
+  "challenges": [
+    {"key":"no_car_week","title":"Car-free week","description":"Log no car trips this week.","type":"no_car_week","target":1,"badge":"🚶"},
+    {"key":"low_electricity_week","title":"Mindful electricity","description":"Keep electricity emissions within the weekly target.","type":"low_electricity_week","target_kg":8,"badge":"💡"},
+    {"key":"veg_days","title":"Veg-forward days","description":"Log vegetarian food on five different days.","type":"veg_days","target_days":5,"badge":"🥗"},
+    {"key":"zero_plastic_days","title":"Skip single-use plastic","description":"Have five days without plastic waste entries.","type":"zero_plastic_days","target_days":5,"badge":"♻️"}
+  ]
+}

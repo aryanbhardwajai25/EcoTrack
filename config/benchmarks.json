@@ -1,0 +1,5 @@
+{
+  "daily_emissions_kg": 8.0,
+  "category_balance_penalty": 0.2,
+  "category_balance_target_share": 0.25
+}

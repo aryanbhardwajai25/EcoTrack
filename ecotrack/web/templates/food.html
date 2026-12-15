@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Build a meal · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Meal footprint</p><h1>Build a meal</h1><p>Drag foods onto the plate, or tap a card to add it.</p></div><a class="button secondary" href="{{ url_for('web.log_activity') }}">Daily log</a></section>
+<section class="panel food-scene">
+  <label for="meal-time">Meal time<select id="meal-time"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label>
+  <section class="food-library" aria-label="Foods"><h2>Choose foods</h2><p id="food-status" role="status" aria-live="polite">Loading foods…</p><button id="food-retry" type="button" class="button secondary" hidden>Retry loading foods</button><div id="food-cards" class="food-cards"></div></section>
+  <div id="meal-plate" class="meal-plate" tabindex="0" role="region" aria-label="Meal plate. Drop foods here, or select a food card and press Enter"><span class="plate-instruction">🥗<br>Select a food card and press Enter, or drag it here</span><div id="meal-items"></div></div>
+  <section class="meal-summary" aria-live="polite" aria-atomic="true"><h2>This meal = <strong><span id="meal-total">0.000</span> kg CO₂e</strong></h2><p id="meal-comparison">Add a food to see your meal estimate.</p><button id="food-estimate-retry" type="button" class="button secondary" hidden>Retry estimate</button></section>
+  <button id="save-meal" class="button primary" type="button" disabled>Save meal</button>
+</section>
+<script src="{{ url_for('static', filename='js/scenes/food.js') }}" defer></script>
+{% endblock %}

@@ -10,7 +10,7 @@ from ..utils.exceptions import InvalidInputError
 class AnalyticsService:
     """Aggregate activity records without Flask or SQLite dependencies."""
 
-    _VALID_PERIODS = {"daily", "weekly", "monthly", "all"}
+    _VALID_PERIODS = {"daily", "weekly", "monthly", "this_month", "all"}
 
     def filter_by_period(
         self,
@@ -31,8 +31,10 @@ class AnalyticsService:
             start_date = reference
         elif normalized == "weekly":
             start_date = reference - timedelta(days=6)
-        else:
+        elif normalized == "monthly":
             start_date = reference - timedelta(days=29)
+        else:
+            start_date = reference.replace(day=1)
 
         filtered: list[dict] = []
         for record in records:
@@ -76,8 +78,10 @@ class AnalyticsService:
                 start_date = reference
             elif normalized == "weekly":
                 start_date = reference - timedelta(days=6)
-            else:
+            elif normalized == "monthly":
                 start_date = reference - timedelta(days=29)
+            else:
+                start_date = reference.replace(day=1)
             dates = [start_date + timedelta(days=offset) for offset in range((reference - start_date).days + 1)]
 
         return [
@@ -145,6 +149,8 @@ class AnalyticsService:
             denominator = 7
         elif normalized == "monthly":
             denominator = 30
+        elif normalized == "this_month":
+            denominator = reference_date.day if reference_date else date.today().day
         else:
             denominator = len(trend) if trend else 0
 

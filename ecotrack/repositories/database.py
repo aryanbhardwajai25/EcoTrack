@@ -90,7 +90,20 @@ class DatabaseManager:
                         created_at TEXT NOT NULL,
                         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
                     );
+                    CREATE TABLE IF NOT EXISTS challenges_progress (
+                        user_id INTEGER NOT NULL,
+                        challenge_key TEXT NOT NULL,
+                        week_start TEXT NOT NULL,
+                        progress REAL NOT NULL DEFAULT 0,
+                        completed_at TEXT,
+                        PRIMARY KEY (user_id, challenge_key, week_start),
+                        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                    );
                     """
                 )
+                columns = {row["name"] for row in connection.execute("PRAGMA table_info(users)")}
+                for name, definition in (("diet_type", "TEXT NOT NULL DEFAULT 'mixed'"), ("home_type", "TEXT NOT NULL DEFAULT 'hostel'")):
+                    if name not in columns:
+                        connection.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
         except sqlite3.Error as exc:
             raise DatabaseError(str(exc)) from exc

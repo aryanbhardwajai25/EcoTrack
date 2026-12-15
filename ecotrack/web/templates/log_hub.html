@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Daily Log · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Daily check-in</p><h1>Log your day</h1><p>Choose a scene for each part of your footprint.</p></div><a class="button secondary" href="{{ url_for('web.quick_log_activity', date=selected_date) }}">Quick form</a></section>
+<section class="panel hub-summary"><label for="log-date">Activity date<input id="log-date" type="date" value="{{ selected_date }}"></label><div><span>Today so far</span><strong id="hub-total" data-total="{{ today_total }}" aria-live="polite">{{ "%.4f"|format(today_total) }} kg CO₂e</strong><small>{{ activity_count }} activities logged</small></div></section><p id="hub-status" role="status" aria-live="polite"></p><button id="hub-retry" type="button" class="button secondary" hidden>Retry refresh</button>
+<section class="scene-card-grid" aria-label="Activity scenes">
+{% for category, title, emoji, url, description in [('transport','Transport','🚌','web.transport_scene','Trips and travel'),('electricity','Electricity','💡','web.electricity_scene','Room energy use'),('food','Food','🥗','web.food_scene','Meals and servings'),('waste','Waste','♻️','web.waste_scene','Sort and weigh waste')] %}
+<a class="scene-hub-card" href="{{ url_for(url, date=selected_date) }}" data-category="{{ category }}"><span aria-hidden="true">{{ emoji }}</span><h2>{{ title }}</h2><p>{{ description }}</p><strong class="scene-status">{% if category in done_categories %}✓ Done for this date{% else %}○ Not logged yet{% endif %}</strong></a>
+{% endfor %}
+</section>
+<script>
+const picker=document.getElementById('log-date');picker.addEventListener('change',()=>location.href=`/log?date=${encodeURIComponent(picker.value)}`);
+const total=document.getElementById('hub-total');let shown=Number(total.dataset.total)||0;function animateTotal(target){const start=performance.now(),from=shown;function tick(now){const p=Math.min(1,(now-start)/500);total.textContent=`${(from+(target-from)*p).toFixed(4)} kg CO₂e`;if(p<1)requestAnimationFrame(tick);else shown=target;}requestAnimationFrame(tick)}
+async function refreshHub(){const status=document.getElementById('hub-status'),retry=document.getElementById('hub-retry');status.textContent='Refreshing your daily log…';retry.hidden=true;try{const r=await fetch('/api/activities?period=daily');const data=await r.json();if(!r.ok)throw Error();const d=picker.value,rows=data.activities.filter(a=>a.activity_date===d);animateTotal(rows.reduce((s,a)=>s+a.co2e_kg,0));for(const card of document.querySelectorAll('.scene-hub-card')){const done=rows.some(a=>a.activity_date===d&&a.category===card.dataset.category);card.querySelector('.scene-status').textContent=done?'✓ Done for this date':'○ Not logged yet';}status.textContent='';}catch{status.textContent='We couldn’t refresh your daily log.';retry.hidden=false;}}
+document.getElementById('hub-retry').addEventListener('click',refreshHub);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshHub()});
+if(document.startViewTransition){document.addEventListener('click',e=>{const a=e.target.closest('a.scene-hub-card');if(a){e.preventDefault();document.startViewTransition(()=>location.href=a.href)}})}else document.documentElement.classList.add('fade-navigation');
+</script>
+{% endblock %}

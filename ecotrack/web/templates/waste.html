@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sort waste · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Waste footprint</p><h1>Sort and log waste</h1><p>This activity will be saved to your real footprint, not just a game.</p></div><a class="button secondary" href="{{ url_for('web.log_activity') }}">Daily log</a></section>
+<section class="panel waste-scene">
+  <p class="data-notice">Sorting is a guide. If you choose the wrong bin, the item is still logged under the bin you selected.</p>
+  <p id="waste-load-status" role="status" aria-live="polite">Loading waste items…</p><button id="waste-retry" type="button" class="button secondary" hidden>Retry loading items</button>
+  <div id="waste-items" class="waste-items" aria-label="Waste items to sort"></div>
+  <section class="waste-bins" aria-label="Choose a bin">{% for category, label in [('plastic','Plastic'),('paper','Paper'),('food_waste','Food waste'),('e_waste','E-waste')] %}<button type="button" class="waste-bin" data-bin="{{ category }}"><span aria-hidden="true">{% if category == 'plastic' %}♻️{% elif category == 'paper' %}📄{% elif category == 'food_waste' %}🍂{% else %}🔋{% endif %}</span><strong>{{ label }}</strong><small>Drop or tap to log here</small></button>{% endfor %}</section>
+  <p id="sorting-hint" role="status" aria-live="polite">Drag an item to a bin, or tap an item then tap a bin.</p><button id="waste-estimate-retry" type="button" class="button secondary" hidden>Retry estimate</button>
+  <section><h2>Logged items</h2><div id="waste-log-list"></div></section>
+  <section class="waste-totals" aria-live="polite"><strong>Total waste: <span id="waste-weight">0.000</span> kg</strong><strong>CO₂e: <span id="waste-emissions">0.000</span> kg</strong></section>
+  <label for="waste-date">Activity date<input id="waste-date" type="date"></label>
+  <button id="save-waste" class="button primary" type="button" disabled>Save waste entries</button>
+</section>
+<script>window.wastePresets = {{ waste_presets|tojson }};</script><script src="{{ url_for('static', filename='js/scenes/waste.js') }}" defer></script>
+{% endblock %}
