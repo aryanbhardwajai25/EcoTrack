@@ -50,30 +50,35 @@
     "rice_meal": {
       "value": 1.11,
       "unit": "kg CO2e/serving",
+      "diet_type": "veg",
       "source": "Our World in Data / Poore & Nemecek (2018) (~250g cooked rice-based vegetarian meal)",
       "verified": true
     },
     "dairy": {
       "value": 0.79,
       "unit": "kg CO2e/serving",
+      "diet_type": "veg",
       "source": "Our World in Data / Poore & Nemecek (2018) (~250ml milk / dairy serving)",
       "verified": true
     },
     "chicken": {
       "value": 1.82,
       "unit": "kg CO2e/serving",
+      "diet_type": "non-veg",
       "source": "Our World in Data / Poore & Nemecek (2018) (~185g poultry serving)",
       "verified": true
     },
     "egg": {
       "value": 0.53,
       "unit": "kg CO2e/serving",
+      "diet_type": "non-veg",
       "source": "Our World in Data / Poore & Nemecek (2018) (~115g / 2-egg serving)",
       "verified": true
     },
     "mutton": {
       "value": 5.96,
       "unit": "kg CO2e/serving",
+      "diet_type": "non-veg",
       "source": "Our World in Data / Poore & Nemecek (2018) (~150g lamb/mutton serving)",
       "verified": true
     }

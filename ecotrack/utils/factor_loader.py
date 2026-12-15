@@ -38,6 +38,10 @@ class EmissionFactors:
         metadata = self.get_factor_metadata(category, item)
         return metadata.get("verified") is True
 
+    def get_diet_type(self, category: str, item: str) -> str | None:
+        """Return optional diet metadata without requiring it in older configs."""
+        return self.get_factor_metadata(category, item).get("diet_type")
+
     def get_category_items(self, category: str) -> list[str]:
         """Return ordered item names available for a category."""
         category_data = self._data.get(category)

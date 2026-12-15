@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from ..utils.exceptions import InvalidInputError
 from .activity import Activity
 
 

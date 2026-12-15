@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Weekly challenges · EcoTrack{% endblock %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Small steps, real impact</p><h1>Weekly challenges</h1><p>Progress updates from your saved activities each time you log or visit this page.</p></div><div class="streak-card">🔥 <strong>{{ challenge_data.streak }}</strong><span>week streak</span></div></section>
+<section class="challenge-grid">
+{% for challenge in challenge_data.challenges %}
+<article class="panel challenge-card {% if challenge.completed %}completed{% endif %}">
+ <div class="challenge-ring" role="progressbar" aria-label="{{ challenge.title }} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (challenge.progress * 100)|round|int }}" style="--progress:{{ challenge.progress * 100 }}%"><span>{{ challenge.badge }}</span></div>
+ <div><h2>{{ challenge.title }}</h2><p>{{ challenge.description }}</p><strong>{{ (challenge.progress * 100)|round|int }}% complete</strong></div>
+ {% if challenge.completed %}<div class="badge-unlocked" aria-label="Badge unlocked">🏅 Badge unlocked!</div>{% endif %}
+</article>
+{% endfor %}
+</section>
+{% if challenge_data.challenges|selectattr('completed')|list %}<div class="confetti" aria-hidden="true">✦　✧　✦　✧　✦</div><script>document.documentElement.classList.add('challenge-celebrate');setTimeout(()=>document.documentElement.classList.remove('challenge-celebrate'),1200);</script>{% endif %}
+{% endblock %}

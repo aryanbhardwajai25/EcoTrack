@@ -1,6 +1,7 @@
 """Tests for analytics and what-if simulation services and web routes."""
 
 from datetime import date
+import re
 
 import pytest
 
@@ -10,11 +11,17 @@ from ecotrack.models.transport import TransportActivity
 from ecotrack.models.user import ActivityLog, User
 from ecotrack.services.analytics_service import AnalyticsService
 from ecotrack.services.emission_service import EmissionService
-from ecotrack.services.simulator_service import Scenario, SimulatorService
+from ecotrack.services.simulator_service import CompositeScenario, Scenario, SimulatorService
 from ecotrack.utils.exceptions import InvalidInputError
 from ecotrack.web import create_app
 
 
+def submit(client,url, data=None, **kwargs):
+    page = client.get("/profiles")
+    token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+    payload = dict(data or {})
+    payload["csrf_token"] = token
+    return client.post(url, data=payload, **kwargs)
 class FakeFactors:
     """Non-zero factors with dynamic category item names."""
 
@@ -118,6 +125,14 @@ def test_dashboard_summary() -> None:
     assert summary["daily_trend"] == [{"date": "2026-12-09", "co2e_kg": 4.0}]
 
 
+def test_calendar_month_period_excludes_previous_month() -> None:
+    analytics = AnalyticsService()
+    records = make_records()
+    records.append({"activity": TransportActivity(date(2026, 11, 30), "car", 1), "co2e_kg": 99.0})
+    filtered = analytics.filter_by_period(records, "this_month", date(2026, 12, 9))
+    assert len(filtered) == 3
+
+
 def test_simulator_replacement_does_not_mutate_original() -> None:
     """Replacing a transport item changes only the deep-copied log."""
     emission = EmissionService(FakeFactors())
@@ -129,6 +144,9 @@ def test_simulator_replacement_does_not_mutate_original() -> None:
     assert result.baseline_co2e_kg == 2.5
     assert result.simulated_co2e_kg == 1.0
     assert result.potential_savings_kg == 1.5
+    assert log.get_all()[0].mode == "car"
+    changed = log.get_all()[0].with_item("bus")
+    assert changed.mode == "bus"
     assert log.get_all()[0].mode == "car"
 
 
@@ -146,6 +164,28 @@ def test_simulator_percent_reduction_and_presets() -> None:
     assert len(simulator.get_preset_scenarios()) == 4
 
 
+def test_simulator_baseline_uses_dashboard_stored_emissions() -> None:
+    emission = EmissionService(FakeFactors())
+    simulator = SimulatorService(emission)
+    log = ActivityLog([ElectricityActivity("2026-12-09", 10)])
+    records = [{"activity": log.get_all()[0], "co2e_kg": 7.25, "factor_version": "logged-v1"}]
+    result = simulator.simulate(log, Scenario("Reduce", "electricity", "percent_reduction", reduction_percent=20), records)
+    assert result.baseline_co2e_kg == 7.25
+    assert result.factor_version == "logged-v1"
+
+
+def test_simulate_many_combines_scenarios_without_mutating_log():
+    emission = EmissionService(FakeFactors())
+    simulator = SimulatorService(emission)
+    log = ActivityLog([TransportActivity("2026-12-09", "car", 10), ElectricityActivity("2026-12-09", 10)])
+    saved = [{"activity": a, "co2e_kg": emission.calculate_activity_emission(a), "factor_version": "v1"} for a in log]
+    result = simulator.simulate_many(log, CompositeScenario("Combined", [Scenario("bus", "transport", "replace_item", "car", "bus"), Scenario("power", "electricity", "percent_reduction", reduction_percent=50)]), stored_records=saved)
+    assert result.scenario_name == "Combined"
+    assert result.baseline_co2e_kg == 6.5
+    assert result.simulated_by_category == {"transport": 1.0, "electricity": 2.0}
+    assert [a.quantity for a in log] == [10, 10]
+
+
 def test_simulator_invalid_scenario() -> None:
     """Simulator rejects invalid action types and reduction ranges."""
     simulator = SimulatorService(EmissionService(FakeFactors()))
@@ -160,8 +200,11 @@ def test_simulator_invalid_scenario() -> None:
 @pytest.fixture
 def web_app():
     """Create an isolated Flask app for dashboard and simulator routes."""
+    import os
+    os.environ["ECOTRACK_SECRET_KEY"] = "test-secret"
     app = create_app(db_path=":memory:")
     app.config.update(TESTING=True)
+    app.secret_key = "test-secret"
     return app
 
 
@@ -173,7 +216,7 @@ def test_dashboard_route_requires_profile_or_renders(web_app) -> None:
     assert response.status_code == 200
     assert b"Profiles" in response.data
 
-    client.post("/profiles", data={"name": "Aryan", "hostel_or_city": "Block C"})
+    submit(client,"/profiles", data={"name": "Aryan", "hostel_or_city": "Block C"})
     response = client.get("/dashboard?period=weekly")
     assert response.status_code == 200
     assert b"Dashboard" in response.data
@@ -182,13 +225,13 @@ def test_dashboard_route_requires_profile_or_renders(web_app) -> None:
 def test_simulator_route_initial_and_custom(web_app) -> None:
     """Simulator renders the first preset initially and accepts custom POST data."""
     client = web_app.test_client()
-    client.post("/profiles", data={"name": "Aryan", "hostel_or_city": "Block C"})
+    submit(client,"/profiles", data={"name": "Aryan", "hostel_or_city": "Block C"})
 
     get_response = client.get("/simulator")
     assert get_response.status_code == 200
     assert b"Simulation Mode" in get_response.data
 
-    post_response = client.post(
+    post_response = submit(client,
         "/simulator",
         data={
             "name": "Cut waste",
@@ -199,3 +242,10 @@ def test_simulator_route_initial_and_custom(web_app) -> None:
         follow_redirects=True,
     )
     assert post_response.status_code == 200
+
+
+
+
+
+
+

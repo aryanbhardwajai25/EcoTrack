@@ -47,6 +47,9 @@ class FoodActivity(Activity):
         entry = factors.get_factor(self.category, self.food_item)
         return self.servings * self.factor_value(entry)
 
+    def with_item(self, new_item: str) -> "FoodActivity":
+        return FoodActivity(self.activity_date, new_item, self.quantity, self.notes, self.user_id)
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize the food-specific fields."""
         data = super().to_dict()

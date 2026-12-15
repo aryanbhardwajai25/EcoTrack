@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Edit Profile</h1>
+<form class="panel" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Name <input name="name" required value="{{ profile.name }}"></label>
+  <label>Hostel or city <input name="hostel_or_city" required value="{{ profile.hostel_or_city }}"></label>
+  <label>Diet <select name="diet_type"><option value="veg">Vegetarian</option><option value="non-veg">Non-vegetarian</option><option value="mixed" selected>Mixed</option></select></label>
+  <label>Home type <select name="home_type"><option value="hostel" selected>Hostel</option><option value="home">Home</option></select></label>
+  <button type="submit">Save profile</button>
+</form>
+{% endblock %}

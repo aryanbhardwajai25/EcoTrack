@@ -47,6 +47,9 @@ class WasteActivity(Activity):
         entry = factors.get_factor(self.category, self.waste_type)
         return self.weight_kg * self.factor_value(entry)
 
+    def with_item(self, new_item: str) -> "WasteActivity":
+        return WasteActivity(self.activity_date, new_item, self.quantity, self.notes, self.user_id)
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize the waste-specific fields."""
         data = super().to_dict()

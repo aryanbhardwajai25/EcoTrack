@@ -9,6 +9,7 @@
 </section>
 
 <form class="panel activity-form" method="post" action="{{ url_for('web.log_activity') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="form-grid">
     <label class="activity-date-field">
       Activity Date

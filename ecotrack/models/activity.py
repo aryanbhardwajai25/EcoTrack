@@ -82,6 +82,17 @@ class Activity(ABC):
     def calculate_emission(self, factors: Any) -> float:
         """Calculate emissions using an injected factors object."""
 
+    def with_quantity(self, new_quantity: float) -> "Activity":
+        """Return a validated copy of this activity with a new quantity."""
+        data = self.to_dict()
+        data["quantity"] = new_quantity
+        data.pop("type", None)
+        data.pop("distance_km", None)
+        data.pop("units_kwh", None)
+        data.pop("servings", None)
+        data.pop("weight_kg", None)
+        return type(self).from_dict(data)
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Activity":
         """Rebuild an activity of this concrete class from a dictionary."""

@@ -71,9 +71,30 @@ def test_user_repository_crud(db_manager: DatabaseManager) -> None:
     assert fetched is not None
     assert fetched.name == "Aryan B."
     assert fetched.hostel_or_city == "Block D"
-
     assert repository.delete(created.user_id) is True
     assert repository.get_by_id(created.user_id) is None
+
+
+def test_user_preferences_persist_and_legacy_schema_migrates(tmp_path) -> None:
+    path = tmp_path / "legacy.db"
+    import sqlite3
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, hostel_or_city TEXT NOT NULL, created_at TEXT NOT NULL)")
+    connection.execute("CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, category TEXT NOT NULL, activity_type TEXT NOT NULL, quantity REAL NOT NULL, unit TEXT NOT NULL, activity_date TEXT NOT NULL, notes TEXT, co2e_kg REAL NOT NULL, factor_version TEXT NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)")
+    connection.execute("INSERT INTO users (name, hostel_or_city, created_at) VALUES ('Legacy', 'Block A', '2026-01-01T00:00:00')")
+    connection.commit()
+    connection.close()
+
+    manager = DatabaseManager(path)
+    repository = UserRepository(manager)
+    legacy = repository.get_by_id(1)
+    assert (legacy.diet_type, legacy.home_type) == ("mixed", "hostel")
+    legacy.diet_type = "veg"
+    legacy.home_type = "home"
+    repository.update(legacy)
+    reread = repository.get_by_id(1)
+    assert (reread.diet_type, reread.home_type) == ("veg", "home")
+
 
 
 def test_user_update_requires_id(db_manager: DatabaseManager) -> None:

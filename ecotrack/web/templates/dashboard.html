@@ -1,117 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · EcoTrack{% endblock %}
 {% block content %}
-<section class="page-heading">
-  <div>
-    <p class="eyebrow">Analytics</p>
-    <h1>Dashboard</h1>
-  </div>
-</section>
-
+<section class="page-heading"><div><p class="eyebrow">Analytics</p><h1>Dashboard</h1><p>Activity emissions recorded with your saved entries.</p></div></section>
+<section class="panel eco-score-card"><span>Your Eco Score</span><strong>{{ eco_score.score }}<small>/100 · Grade {{ eco_score.grade }}</small></strong><p>{% if eco_score.trend_vs_last_week is none %}Log a few days to see your weekly trend.{% elif eco_score.trend_vs_last_week < 0 %}Your daily average is lower than last week.{% else %}Your daily average is higher than last week.{% endif %}</p></section>
 <nav class="period-tabs" aria-label="Dashboard period">
-  <a class="{% if period == 'daily' %}active{% endif %}" href="{{ url_for('web.dashboard', period='daily') }}">Daily</a>
-  <a class="{% if period == 'weekly' %}active{% endif %}" href="{{ url_for('web.dashboard', period='weekly') }}">Weekly</a>
-  <a class="{% if period == 'monthly' %}active{% endif %}" href="{{ url_for('web.dashboard', period='monthly') }}">Monthly</a>
-  <a class="{% if period == 'all' %}active{% endif %}" href="{{ url_for('web.dashboard', period='all') }}">All Time</a>
+  {% for key,label in [('daily','Today'),('weekly','7 days'),('this_month','This month'),('all','All')] %}<button type="button" data-period="{{ key }}" aria-pressed="{{ 'true' if period == key else 'false' }}" class="{% if period == key %}active{% endif %}">{{ label }}</button>{% endfor %}
 </nav>
-
-<section class="kpi-grid">
-  <article class="kpi-card">
-    <span>Total Estimated CO2e</span>
-    <strong>{{ "%.4f"|format(summary.total_co2e_kg) }}</strong>
-    <small>kg CO2e</small>
-  </article>
-  <article class="kpi-card">
-    <span>Daily Average</span>
-    <strong>{{ "%.4f"|format(summary.daily_average_kg) }}</strong>
-    <small>kg CO2e / day</small>
-  </article>
-  <article class="kpi-card">
-    <span>Activities Logged</span>
-    <strong>{{ summary.activity_count }}</strong>
-    <small>entries</small>
-  </article>
-  <article class="kpi-card">
-    <span>Top Category</span>
-    <strong class="kpi-text">{{ summary.top_category|replace('_', ' ')|title }}</strong>
-  </article>
+<div id="dashboard-loading" class="dashboard-skeleton" aria-label="Loading dashboard"><div></div><div></div><div></div></div>
+<section id="dashboard-data" hidden>
+<section class="kpi-grid"><article class="kpi-card"><span>Total estimated CO₂e</span><strong id="total-value">0.0000</strong><small>kg CO₂e</small></article><article class="kpi-card"><span>Daily average</span><strong id="average-value">0.0000</strong><small>kg CO₂e / day</small></article><article class="kpi-card"><span>Activities logged</span><strong id="activity-count">0</strong><small>entries</small></article><article class="kpi-card"><span>Biggest source</span><strong class="kpi-text" id="top-category">—</strong></article></section>
+<section id="biggest-source" class="panel insight-card" aria-live="polite"></section>
+<section id="dashboard-empty" class="panel empty-panel" hidden><div class="empty-illustration" aria-hidden="true">🌿</div><h2>Your footprint story starts here</h2><p>Log an activity to see your impact and patterns.</p><a class="button primary" href="{{ url_for('web.log_activity') }}">Log an activity</a></section>
+<section class="chart-grid"><article class="panel chart-card"><h2>Emissions by category</h2><canvas id="categoryChart" role="img" aria-label="Doughnut chart showing emissions by category"></canvas><div id="category-table" class="sr-data"></div></article><article class="panel chart-card"><h2>Daily trend and goal</h2><canvas id="trendChart" role="img" aria-label="Line chart of daily CO2e emissions and daily goal"></canvas><div id="trend-table" class="sr-data"></div></article></section>
+<section class="panel contributors-panel"><h2>Top contributors</h2><div id="contributors"></div><div id="contributors-table" class="sr-data"></div></section>
 </section>
-
-<section class="chart-grid">
-  <article class="panel chart-card">
-    <h2>Category Breakdown</h2>
-    {% if summary.category_breakdown %}
-      <canvas id="categoryChart"></canvas>
-    {% else %}
-      <div class="empty-chart">No category data for this period.</div>
-    {% endif %}
-  </article>
-  <article class="panel chart-card">
-    <h2>Daily Trend</h2>
-    {% if summary.daily_trend %}
-      <canvas id="trendChart"></canvas>
-    {% else %}
-      <div class="empty-chart">No trend data for this period.</div>
-    {% endif %}
-  </article>
-</section>
-
-<section class="panel table-panel contributors-panel">
-  <h2>Top Contributors</h2>
-  {% if summary.top_contributors %}
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Rank</th><th>Category</th><th>Activity Type</th><th>Logs</th><th>Estimated CO2e (kg)</th><th>Share %</th></tr>
-        </thead>
-        <tbody>
-          {% for item in summary.top_contributors %}
-            <tr>
-              <td>{{ loop.index }}</td>
-              <td>{{ item.category|replace('_', ' ')|title }}</td>
-              <td>{{ item.activity_type|replace('_', ' ')|title }}</td>
-              <td>{{ item.count }}</td>
-              <td>{{ "%.4f"|format(item.total_co2e_kg) }}</td>
-              <td>{{ "%.2f"|format(item.share_percent) }}%</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="empty-panel"><p>No contributors in this period.</p></div>
-  {% endif %}
-</section>
-
+<div id="dashboard-error" role="alert" aria-live="assertive" hidden><p>We couldn’t load your dashboard just now.</p><button id="dashboard-retry" type="button" class="button secondary">Retry</button></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-  const breakdown = {{ summary.category_breakdown | tojson }};
-  const trend = {{ summary.daily_trend | tojson }};
-
-  if (Object.keys(breakdown).length) {
-    new Chart(document.getElementById('categoryChart'), {
-      type: 'doughnut',
-      data: {
-        labels: Object.keys(breakdown).map(label => label.replace('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())),
-        datasets: [{ data: Object.values(breakdown), backgroundColor: ['#1f4d36', '#b7893b', '#79a082', '#d0bfa8'] }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
-    });
-  }
-
-  if (trend.length) {
-    new Chart(document.getElementById('trendChart'), {
-      type: 'bar',
-      data: {
-        labels: trend.map(item => item.date),
-        datasets: [{ label: 'CO2e (kg)', data: trend.map(item => item.co2e_kg), backgroundColor: '#1f4d36', borderRadius: 4 }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: { y: { beginAtZero: true } }
-      }
-    });
-  }
+(() => {
+ const styles=getComputedStyle(document.documentElement),colors={transport:styles.getPropertyValue('--category-transport').trim(),electricity:styles.getPropertyValue('--category-electricity').trim(),food:styles.getPropertyValue('--category-food').trim(),waste:styles.getPropertyValue('--category-waste').trim()};let charts={},period={{ period|tojson }};
+ const loading=document.getElementById('dashboard-loading'),content=document.getElementById('dashboard-data');
+ function count(el,target,decimals=4){const node=document.getElementById(el),from=Number(node.dataset.value||0),start=performance.now();function step(now){const p=Math.min(1,(now-start)/550),v=from+(target-from)*p;node.textContent=v.toFixed(decimals);if(p<1)requestAnimationFrame(step);else node.dataset.value=target;}requestAnimationFrame(step)}
+ function table(headers,rows){return `<table><caption class="visually-hidden">Chart data</caption><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
+ function render(data){loading.hidden=true;content.hidden=false;document.getElementById('dashboard-empty').hidden=!!data.activity_count;count('total-value',data.total_co2e_kg);count('average-value',data.daily_average_kg);document.getElementById('activity-count').textContent=data.activity_count;const categoryNames=Object.keys(data.category_breakdown);document.getElementById('top-category').textContent=data.top_category.replaceAll('_',' ');const top=data.top_contributors[0];document.getElementById('biggest-source').innerHTML=top?`<p class="eyebrow">Biggest source</p><h2>${top.activity_type.replaceAll('_',' ')} · ${top.category}</h2><p>This is your largest recorded contributor for this period at ${top.total_co2e_kg.toFixed(3)} kg CO₂e (${top.share_percent.toFixed(1)}% of the total).</p>`:`<h2>No biggest source yet</h2><p>Once you log activities, your main source will appear here.</p>`;
+ document.getElementById('category-table').innerHTML=table(['Category','kg CO₂e'],categoryNames.map(k=>[k,data.category_breakdown[k].toFixed(4)]));
+ const trend=data.daily_trend, trendDates=trend.map(x=>x.date),goal=Array(trend.length).fill(2);document.getElementById('trend-table').innerHTML=table(['Date','kg CO₂e','Goal'],trend.map(x=>[x.date,x.co2e_kg.toFixed(4),'2.0000']));
+ document.getElementById('contributors').innerHTML=data.top_contributors.map((x,i)=>`<div class="contributor"><div><strong>${i+1}. ${x.activity_type.replaceAll('_',' ')} · ${x.category}</strong><span>${x.total_co2e_kg.toFixed(3)} kg · ${x.share_percent.toFixed(1)}%</span></div><div class="contributor-track"><i data-pause-offscreen style="--bar-width:${x.share_percent}%"></i></div></div>`).join('')||'<p>No contributors in this period.</p>';document.getElementById('contributors-table').innerHTML=table(['Category','Activity','Logs','kg CO₂e','Share'],data.top_contributors.map(x=>[x.category,x.activity_type,x.count,x.total_co2e_kg.toFixed(4),x.share_percent.toFixed(2)+'%']));
+ const dark=matchMedia('(prefers-color-scheme: dark)').matches, grid=dark?'#46564f':'#d5dfda',fg=dark?'#edf4f1':'#45534e';
+ if(charts.category)charts.category.destroy();if(charts.trend)charts.trend.destroy();charts.category=new Chart(document.getElementById('categoryChart'),{type:'doughnut',data:{labels:categoryNames,datasets:[{data:categoryNames.map(k=>data.category_breakdown[k]),backgroundColor:categoryNames.map(k=>colors[k]||'#687771')}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom',labels:{color:fg}}}}});charts.trend=new Chart(document.getElementById('trendChart'),{type:'line',data:{labels:trendDates,datasets:[{label:'Recorded CO₂e (kg)',data:trend.map(x=>x.co2e_kg),borderColor:colors.transport,backgroundColor:colors.transport,tension:.3,fill:false},{label:'Daily goal (2 kg)',data:goal,borderColor:colors.electricity,borderDash:[6,5],pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{ticks:{color:fg},grid:{color:grid}},y:{beginAtZero:true,ticks:{color:fg},grid:{color:grid}}},plugins:{legend:{labels:{color:fg}}}}});
+ }
+ async function load(p){period=p;document.querySelectorAll('[data-period]').forEach(b=>{const active=b.dataset.period===p;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)});loading.hidden=false;content.hidden=true;document.getElementById('dashboard-error').hidden=true;try{if(typeof Chart==='undefined')throw Error('Charts are unavailable');const r=await fetch(`/api/dashboard?period=${encodeURIComponent(p)}`),data=await r.json();if(!r.ok)throw Error(data.error||'Dashboard could not load.');render(data)}catch(_){loading.hidden=true;document.getElementById('dashboard-error').hidden=false}}
+ document.getElementById('dashboard-retry').addEventListener('click',()=>load(period));document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>load(b.dataset.period)));load(period);
+})();
 </script>
 {% endblock %}

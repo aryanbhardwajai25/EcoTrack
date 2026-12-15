@@ -1,122 +1,23 @@
 {% extends "base.html" %}
-{% block title %}What-If Simulator · EcoTrack{% endblock %}
+{% block title %}What-if · EcoTrack{% endblock %}
 {% block content %}
-<section class="page-heading">
-  <div>
-    <p class="eyebrow">Lifestyle scenario</p>
-    <h1>What-If Simulator</h1>
-  </div>
+<section class="page-heading"><div><p class="eyebrow">Plan a lighter footprint</p><h1>What if you changed a few things?</h1><p>Adjust one or more choices. Your saved activity remains untouched.</p></div></section>
+<div class="simulation-banner"><strong>Simulation Mode — This is a simulation. Your logged data is unchanged.</strong></div>
+<section class="scenario-controls panel">
+<h2>Quick starting points</h2><div class="preset-row"><button type="button" class="button secondary" data-preset="bus">Bus commute</button><button type="button" class="button secondary" data-preset="electricity">Save electricity</button><button type="button" class="button secondary" data-preset="veg">Swap meat for veg</button><button type="button" class="button secondary" data-preset="waste">Reduce waste</button></div>
+<label>Reduce electricity <output id="electricity-label">0%</output><input id="electricity-control" type="range" min="0" max="80" value="0" step="5"></label>
+<fieldset><legend>Commute</legend><label><input type="radio" name="transport" value="none" checked> Keep today’s commute</label><label><input type="radio" name="transport" value="bus"> Car to bus</label><label><input type="radio" name="transport" value="cycling"> Car to cycling</label></fieldset>
+<label>Reduce waste <output id="waste-label">0%</output><input id="waste-control" type="range" min="0" max="80" value="0" step="5"></label>
+<label class="swap-control"><input id="swap-control" type="checkbox"> Swap mutton meals for vegetarian meals</label>
 </section>
-
-<div class="simulation-banner">
-  <strong>Simulation Mode</strong>
-  <span>— Your saved activity log and database are never modified.</span>
-</div>
-
-<section class="simulator-layout">
-  <article class="panel scenario-card">
-    <h2>Quick Student Presets</h2>
-    <form method="post" action="{{ url_for('web.simulator') }}">
-      <label>
-        Preset scenario
-        <select name="preset_index">
-          {% for preset in presets %}
-            <option value="{{ loop.index0 }}">{{ preset.name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <button class="button primary" type="submit">Run Preset</button>
-    </form>
-  </article>
-
-  <article class="panel scenario-card">
-    <h2>Custom What-If Scenario</h2>
-    <form method="post" action="{{ url_for('web.simulator') }}">
-      <div class="custom-grid">
-        <label>Scenario name<input type="text" name="name" value="Custom scenario"></label>
-        <label>Category
-          <select id="custom-category" name="category">
-            <option value="transport">Transport</option>
-            <option value="electricity">Electricity</option>
-            <option value="food">Food</option>
-            <option value="waste">Waste</option>
-          </select>
-        </label>
-        <label>Action
-          <select id="custom-action" name="action_type">
-            <option value="replace_item">Replace item</option>
-            <option value="percent_reduction">Percent reduction</option>
-          </select>
-        </label>
-        <label id="from-item-field">From item
-          <input type="text" name="from_item" placeholder="Optional: car, mutton">
-        </label>
-        <label id="to-item-field">To item
-          <input type="text" name="to_item" placeholder="bus, rice_meal, cycling">
-        </label>
-        <label id="reduction-field">Reduction %
-          <input type="number" name="reduction_percent" value="20" min="0" max="100" step="0.1">
-        </label>
-      </div>
-      <button class="button secondary" type="submit">Run Custom Scenario</button>
-    </form>
-  </article>
-</section>
-
-{% if result %}
-<section class="comparison-grid">
-  <article class="comparison-card">
-    <span>Estimated Baseline CO2e (kg)</span>
-    <strong>{{ "%.4f"|format(result.baseline_co2e_kg) }}</strong>
-  </article>
-  <article class="comparison-card">
-    <span>Simulated CO2e (kg)</span>
-    <strong>{{ "%.4f"|format(result.simulated_co2e_kg) }}</strong>
-  </article>
-  <article class="comparison-card savings">
-    <span>Potential Savings (kg &amp; %)</span>
-    <strong>{{ "%.4f"|format(result.potential_savings_kg) }} kg</strong>
-    <small>{{ "%.2f"|format(result.savings_percent) }}%</small>
-  </article>
-</section>
-
-<section class="panel chart-card comparison-chart">
-  <h2>Baseline vs. Simulated by Category</h2>
-  <canvas id="comparisonChart"></canvas>
-</section>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<section class="sim-split"><article class="sim-side panel"><p class="eyebrow">You today</p><h2><span id="baseline">—</span> kg CO₂e</h2><div id="baseline-categories"></div></article><div class="sim-difference"><strong id="saved-kg">—</strong><span>kg saved</span><strong id="saved-percent">—%</strong><span>of your footprint</span></div><article class="sim-side panel simulated-side"><p class="eyebrow">You if…</p><h2><span id="simulated">—</span> kg CO₂e</h2><svg class="city-art" viewBox="0 0 300 90" role="img" aria-label="City skyline that clears as emissions fall"><rect class="building" x="10" y="35" width="45" height="55"/><rect class="building" x="65" y="15" width="58" height="75"/><rect class="building" x="134" y="42" width="52" height="48"/><rect class="tree" x="215" y="48" width="25" height="42"/><circle class="tree" cx="227" cy="42" r="20"/><rect class="building" x="253" y="28" width="38" height="62"/></svg><div id="simulated-categories"></div></article></section>
+<section id="sim-error" role="status" aria-live="polite" aria-atomic="true"></section><button id="sim-retry" type="button" class="button secondary" hidden>Retry simulation</button>
 <script>
-  const baseline = {{ result.baseline_by_category | tojson }};
-  const simulated = {{ result.simulated_by_category | tojson }};
-  const categories = Array.from(new Set([...Object.keys(baseline), ...Object.keys(simulated)]));
-
-  new Chart(document.getElementById('comparisonChart'), {
-    type: 'bar',
-    data: {
-      labels: categories.map(label => label.replace('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())),
-      datasets: [
-        { label: 'Baseline', data: categories.map(category => baseline[category] || 0), backgroundColor: '#d0bfa8', borderRadius: 4 },
-        { label: 'Simulated', data: categories.map(category => simulated[category] || 0), backgroundColor: '#1f4d36', borderRadius: 4 }
-      ]
-    },
-    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
-  });
-
-  const action = document.getElementById('custom-action');
-  function updateActionFields() {
-    const replacement = action.value === 'replace_item';
-    document.getElementById('from-item-field').style.display = replacement ? 'flex' : 'none';
-    document.getElementById('to-item-field').style.display = replacement ? 'flex' : 'none';
-    document.getElementById('reduction-field').style.display = replacement ? 'none' : 'flex';
-  }
-  action.addEventListener('change', updateActionFields);
-  updateActionFields();
+const csrf=document.querySelector('meta[name="csrf-token"]').content,eq={{ impact_equivalents|tojson }};let timer;
+const categoryStyles=getComputedStyle(document.documentElement),catColors={transport:categoryStyles.getPropertyValue('--category-transport').trim(),electricity:categoryStyles.getPropertyValue('--category-electricity').trim(),food:categoryStyles.getPropertyValue('--category-food').trim(),waste:categoryStyles.getPropertyValue('--category-waste').trim()};
+function cats(element,base,after){element.replaceChildren();for(const k of new Set([...Object.keys(base),...Object.keys(after)])){const row=document.createElement('p');row.className='sim-category';row.innerHTML=`<span><i style="background:${catColors[k]||'#687771'}"></i>${k.replaceAll('_',' ')}</span><strong>${(base[k]||0).toFixed(3)} → ${(after[k]||0).toFixed(3)} kg</strong>`;element.append(row)}}
+async function update(){clearTimeout(timer);timer=setTimeout(async()=>{const trans=document.querySelector('input[name=transport]:checked').value;const payload={name:'Combined changes',electricity_reduction:Number(document.getElementById('electricity-control').value),transport_to:trans==='none'?null:trans,waste_reduction:Number(document.getElementById('waste-control').value),swap_meat:document.getElementById('swap-control').checked};document.getElementById('electricity-label').value=`${payload.electricity_reduction}%`;document.getElementById('waste-label').value=`${payload.waste_reduction}%`;document.getElementById('sim-retry').hidden=true;document.getElementById('sim-error').textContent='Updating simulation…';try{const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error);document.getElementById('baseline').textContent=d.baseline_co2e_kg.toFixed(3);document.getElementById('simulated').textContent=d.simulated_co2e_kg.toFixed(3);document.getElementById('saved-kg').textContent=d.potential_savings_kg.toFixed(3);document.getElementById('saved-percent').textContent=`${d.savings_percent.toFixed(1)}%`;cats(document.getElementById('baseline-categories'),d.baseline_by_category,d.baseline_by_category);cats(document.getElementById('simulated-categories'),d.baseline_by_category,d.simulated_by_category);const saved=Math.max(0,d.potential_savings_kg);document.querySelectorAll('.tree').forEach(t=>t.style.opacity=Math.min(1,.2+saved/10));document.querySelectorAll('.building').forEach(b=>b.style.opacity=Math.max(.25,1-saved/40));const trees=saved/eq.kg_co2e_per_tree_year,km=saved/eq.kg_co2e_per_car_km;document.getElementById('equivalents').textContent=`About ${trees.toFixed(2)} trees’ annual absorption or ${km.toFixed(1)} km not driven.`;document.getElementById('sim-error').textContent='';}catch(_){document.getElementById('sim-error').textContent='Could not update this simulation.';document.getElementById('sim-retry').hidden=false;}},180)}
+document.getElementById('sim-retry').addEventListener('click',update);document.querySelectorAll('#electricity-control,#waste-control,#swap-control,input[name=transport]').forEach(e=>e.addEventListener('input',update));document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.preset;if(p==='bus')document.querySelector('[name=transport][value=bus]').checked=true;if(p==='electricity')document.getElementById('electricity-control').value=20;if(p==='veg')document.getElementById('swap-control').checked=true;if(p==='waste')document.getElementById('waste-control').value=30;update()}));update();
 </script>
-{% else %}
-<section class="panel empty-panel">
-  <h2>No comparison available</h2>
-  <p>Choose a preset or custom scenario to estimate an outcome.</p>
-</section>
-{% endif %}
+<section class="panel equivalent-card"><h2>Put it in perspective</h2><p id="equivalents">Calculating equivalents…</p></section>
 {% endblock %}

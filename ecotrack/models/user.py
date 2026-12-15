@@ -65,11 +65,15 @@ class User:
         name: str = "",
         hostel_or_city: str = "",
         created_at: datetime | str | None = None,
+        diet_type: str = "mixed",
+        home_type: str = "hostel",
     ) -> None:
         """Initialize user state and create a private activity log."""
         self._user_id = user_id
         self.name = name
         self.hostel_or_city = hostel_or_city
+        self.diet_type = diet_type
+        self.home_type = home_type
         self._created_at = self._validate_created_at(created_at)
         self._activity_log = ActivityLog()
 
@@ -127,6 +131,26 @@ class User:
         return self._created_at
 
     @property
+    def diet_type(self) -> str:
+        return self._diet_type
+
+    @diet_type.setter
+    def diet_type(self, value: str) -> None:
+        if value not in {"veg", "non-veg", "mixed"}:
+            raise InvalidInputError("Diet type must be veg, non-veg, or mixed")
+        self._diet_type = value
+
+    @property
+    def home_type(self) -> str:
+        return self._home_type
+
+    @home_type.setter
+    def home_type(self, value: str) -> None:
+        if value not in {"hostel", "home"}:
+            raise InvalidInputError("Home type must be hostel or home")
+        self._home_type = value
+
+    @property
     def activity_log(self) -> ActivityLog:
         """Return the read-only composed activity log."""
         return self._activity_log
@@ -137,6 +161,8 @@ class User:
             "user_id": self.user_id,
             "name": self.name,
             "hostel_or_city": self.hostel_or_city,
+            "diet_type": self.diet_type,
+            "home_type": self.home_type,
             "created_at": self.created_at.isoformat(),
             "activities": [activity.to_dict() for activity in self.activity_log],
         }
@@ -154,6 +180,8 @@ class User:
             name=payload.get("name", ""),
             hostel_or_city=payload.get("hostel_or_city", ""),
             created_at=payload.get("created_at"),
+            diet_type=payload.get("diet_type", "mixed"),
+            home_type=payload.get("home_type", "hostel"),
         )
         if activities is not None:
             if not isinstance(activities, list):
