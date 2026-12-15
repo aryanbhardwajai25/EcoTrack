@@ -83,7 +83,7 @@
               <td>
                 <form method="post" action="{{ url_for('web.delete_activity', activity_id=record.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button class="icon-button" type="submit" title="Delete activity" aria-label="Delete activity">×</button>
+                  <button class="icon-button" type="submit" title="Delete activity" aria-label="Delete activity"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6m2.5 0-.6 10H6.1L5.5 6m2.8 2.5v5m3.4-5v5"/></svg></button>
                 </form>
               </td>
             </tr>
